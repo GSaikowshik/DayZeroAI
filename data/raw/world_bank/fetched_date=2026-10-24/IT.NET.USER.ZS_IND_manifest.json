@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/IT.NET.USER.ZS",
+  "indicator": "IT.NET.USER.ZS",
+  "country": "IND",
+  "date_range": "2015:2025",
+  "fetched_at": "2026-10-24T15:59:27.562352+00:00",
+  "status_code": 200,
+  "content_sha256": "f25862368fc09f70d283784a247bab68c5688c4487c89b688eab4030ee2958d6",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-10-24/IT.NET.USER.ZS_IND.json",
+  "pipeline_version": "0.1.0"
+}

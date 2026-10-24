@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/USA/indicator/IT.NET.USER.ZS",
+  "indicator": "IT.NET.USER.ZS",
+  "country": "USA",
+  "date_range": "2015:2025",
+  "fetched_at": "2026-10-24T15:59:44.118248+00:00",
+  "status_code": 200,
+  "content_sha256": "89cc9460faf6d343bc32497fdf8b61df8c3f21ad40543372e55a19370d717d54",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-10-24/IT.NET.USER.ZS_USA.json",
+  "pipeline_version": "0.1.0"
+}

@@ -30,6 +30,9 @@ interface CompetitorComparison {
   dayzero_ai: string;
 }
 
+import { EvidencePanel } from './EvidencePanel';
+import type { EvidencePackage } from './EvidencePanel';
+
 interface ChartData {
   revenue_projection: RevenueProjection[];
   market_share_pie: MarketShare[];
@@ -40,6 +43,7 @@ interface ChartData {
 interface GTMAnalysis {
   markdown_text: string;
   chart_data: ChartData;
+  evidence_package?: EvidencePackage;
 }
 
 
@@ -252,6 +256,11 @@ function Dashboard({ analysis }: { analysis: GTMAnalysis }) {
         </div>
       </motion.div>
 
+      {/* Grounded Evidence & Provenance Layer */}
+      <motion.div variants={itemVariants}>
+        <EvidencePanel evidencePackage={analysis.evidence_package} />
+      </motion.div>
+
       {/* Markdown Text Analysis */}
       <motion.div variants={itemVariants} className="glass-card p-8 md:p-10 rounded-3xl border-t-purple-500/50 shadow-xl prose prose-invert prose-cyan max-w-none">
         <div className="flex items-center gap-3 text-purple-400 mb-6 pb-6 border-b border-white/10">
@@ -335,11 +344,14 @@ function Dashboard({ analysis }: { analysis: GTMAnalysis }) {
 }
 
 function App() {
-  const BACKEND_URL = window.location.hostname.includes('localhost') || window.location.hostname.includes('127.0.0.1')
-    ? 'http://localhost:8000'
-    : 'https://founderiq-backend.onrender.com';
+  const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || (
+    window.location.hostname.includes('localhost') || window.location.hostname.includes('127.0.0.1')
+      ? 'http://localhost:8000'
+      : 'https://founderiq-backend.onrender.com'
+  );
 
   const [originalIdea, setOriginalIdea] = useState('');
+  const [geography, setGeography] = useState<'IND' | 'WLD' | 'USA'>('IND');
   const [isLoading, setIsLoading] = useState(false);
   const [generatedQuestions, setGeneratedQuestions] = useState<string[] | null>(null);
   const [userAnswers, setUserAnswers] = useState<string[]>([]);
@@ -416,6 +428,7 @@ function App() {
         headers,
         body: JSON.stringify({
           startup_idea: originalIdea,
+          geography: geography,
           user_id: session?.user?.id ?? null,
         }),
       });
@@ -458,6 +471,7 @@ function App() {
       console.log('--- Step 3 & 4: Submitting Analysis ---');
       const payload = {
         startup_idea: originalIdea,
+        geography: geography,
         user_id: session?.user?.id ?? null,
         questions: generatedQuestions ?? undefined,
         answers: generatedQuestions ? userAnswers : undefined,
@@ -575,9 +589,28 @@ function App() {
               <form onSubmit={handleAnalyze} className="relative bg-slate-900/50 rounded-xl p-6 sm:p-8 backdrop-blur-2xl">
                 {!generatedQuestions && (
                   <>
-                    <label htmlFor="originalIdea" className="block text-sm font-medium text-slate-300 mb-3 ml-1">
-                      Describe your idea, target audience, and unique value proposition...
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3 ml-1">
+                      <label htmlFor="originalIdea" className="text-sm font-medium text-slate-300">
+                        Describe your idea, target audience, and unique value proposition...
+                      </label>
+                      <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-white/10">
+                        <span className="text-[11px] font-semibold text-slate-400 px-2 uppercase tracking-wider">Region:</span>
+                        {(['IND', 'WLD', 'USA'] as const).map((geo) => (
+                          <button
+                            key={geo}
+                            type="button"
+                            onClick={() => setGeography(geo)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                              geography === geo
+                                ? 'bg-cyan-500/30 text-cyan-300 border border-cyan-400/50 shadow-sm'
+                                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                            }`}
+                          >
+                            {geo === 'IND' ? '🇮🇳 India' : geo === 'WLD' ? '🌍 Global' : '🇺🇸 USA'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <textarea
                       id="originalIdea"
                       rows={5}

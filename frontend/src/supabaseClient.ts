@@ -1,7 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Hardcoding for the hackathon bypass! 
-const supabaseUrl = "https://xtagjkctbyxdmesbfkcx.supabase.co"; // Replace with your actual URL
-const supabaseKey = "sb_publishable_aMXeO6DWHxgGbTb1g6zrXQ_cZi8xjS5"; // Replace with your actual long Anon key
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+if (!supabaseUrl || !supabaseKey) {
+  console.warn('VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is missing from environment variables.');
+}
+
+export const supabase = createClient(supabaseUrl || 'https://placeholder.supabase.co', supabaseKey || 'placeholder');
+if (!supabaseUrl || !supabaseKey) {
+  console.warn('VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is missing from environment variables.');
+}
+
+export const supabase = createClient(supabaseUrl || 'https://placeholder.supabase.co', supabaseKey || 'placeholder');

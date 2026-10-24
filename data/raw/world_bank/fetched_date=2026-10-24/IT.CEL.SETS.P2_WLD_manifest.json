@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/WLD/indicator/IT.CEL.SETS.P2",
+  "indicator": "IT.CEL.SETS.P2",
+  "country": "WLD",
+  "date_range": "2015:2025",
+  "fetched_at": "2026-10-24T15:59:41.122617+00:00",
+  "status_code": 200,
+  "content_sha256": "8c216c5566668b1a04d712b0ab5eccd534a28aa84c01174a34fff8ada2637c8f",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-10-24/IT.CEL.SETS.P2_WLD.json",
+  "pipeline_version": "0.1.0"
+}

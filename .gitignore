@@ -31,3 +31,4 @@ frontend/.env.*
 .DS_Store
 Thumbs.db
 *.ini
+.site-packages/

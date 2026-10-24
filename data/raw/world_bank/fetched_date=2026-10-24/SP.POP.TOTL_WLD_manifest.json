@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/WLD/indicator/SP.POP.TOTL",
+  "indicator": "SP.POP.TOTL",
+  "country": "WLD",
+  "date_range": "2015:2025",
+  "fetched_at": "2026-10-24T15:59:38.045109+00:00",
+  "status_code": 200,
+  "content_sha256": "796bea293b0a35ce5149838b29d193b3adbc5a0905cba65a6d133dc0d808bbbe",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-10-24/SP.POP.TOTL_WLD.json",
+  "pipeline_version": "0.1.0"
+}

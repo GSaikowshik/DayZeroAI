@@ -1,0 +1,12 @@
+{
+  "run_id": "run_20261024_160052",
+  "source_name": "World Bank Indicators API",
+  "timestamp": "2026-10-24T16:00:52.818610+00:00",
+  "input_rows": 132,
+  "output_rows": 132,
+  "duplicate_rows": 0,
+  "rejected_rows": 0,
+  "missing_required_fields": 0,
+  "status": "passed",
+  "warnings": []
+}

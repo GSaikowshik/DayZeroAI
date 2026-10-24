@@ -1,15 +1,26 @@
 import os
+import sys
+from pathlib import Path
+
+# Ensure local .site-packages is accessible
+site_packages = Path(__file__).resolve().parent / ".site-packages"
+if site_packages.exists() and str(site_packages) not in sys.path:
+    sys.path.insert(0, str(site_packages))
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import json
 import threading
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Dict
 import httpx
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 from supabase import create_client, Client
+from pipeline.analytics.packager import BoundedEvidencePackager
 
 load_dotenv()
 
@@ -30,9 +41,21 @@ else:
     print("WARNING: SUPABASE_URL or SUPABASE_KEY not set. DB persistence disabled.")
 
 # Set up CORS middleware to allow requests from the frontend
+allowed_origins_env = os.environ.get("ALLOWED_ORIGINS", "")
+if allowed_origins_env:
+    allowed_origins = [origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()]
+else:
+    allowed_origins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://localhost:8000",
+    ]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -43,6 +66,9 @@ class IdeaRequest(BaseModel):
     user_id: Optional[str] = None
     questions: Optional[List[str]] = None
     answers: Optional[List[str]] = None
+    geography: Optional[str] = "IND"
+    assumed_market_size: Optional[int] = 100000
+    assumed_monthly_price: Optional[float] = 499.0
 
 class QuestionsResponse(BaseModel):
     questions: List[str]
@@ -67,9 +93,14 @@ class ChartData(BaseModel):
     competitor_comparison_table: List[CompetitorComparison]
     viability_score: int
 
+class GeminiGTMResponse(BaseModel):
+    markdown_text: str
+    chart_data: ChartData
+
 class GTMAnalysis(BaseModel):
     markdown_text: str
     chart_data: ChartData
+    evidence_package: Optional[Dict[str, Any]] = None
 
 async def _verify_user_token(authorization: str) -> str:
     """Verify a Supabase JWT and return the user ID."""
@@ -191,36 +222,36 @@ async def validate_idea(request: IdeaRequest, background_tasks: BackgroundTasks,
         )
 
     try:
+        # Build bounded evidence package deterministically from local data lake & Python revenue engine
+        packager = BoundedEvidencePackager()
+        evidence_pkg = packager.build_evidence_package(
+            startup_idea=request.startup_idea,
+            geography=request.geography or "IND",
+            assumed_market_size=request.assumed_market_size or 100000,
+            assumed_monthly_price=request.assumed_monthly_price or 499.0
+        )
+
         client = genai.Client()
 
         system_instruction = (
-            "You are an elite Y Combinator partner with 15 years of experience evaluating thousands of startups. "
-            "You combine sharp analytical thinking with a visionary, encouraging tone. You believe every founder "
-            "deserves honest, actionable feedback delivered with respect and creative insight.\n\n"
-
-            "Analyze the given startup idea and produce a structured JSON response with exactly TWO main keys:\n\n"
-
-            "1. **markdown_text** (string): A beautifully formatted Markdown string containing your creative, "
-            "visionary text analysis. It should include bold headings (e.g., '## The Verdict', '## Deep Dive Analysis', "
-            "'## The Pivot Elements', '## Actionable Tips'), bullet points, and highly readable formatting. Maintain the "
-            "aggressive, brilliant founder-friendly tone. Make it compelling to read.\n\n"
-
-            "2. **chart_data** (object): A JSON object containing realistic, realistic mock data arrays for visual charts:\n"
-            "   - `revenue_projection`: Array of objects with 'year' (string, e.g. 'Year 1', 'Year 2') and 'revenue' (integer USD).\n"
-            "   - `market_share_pie`: Array of objects with 'name' (string) and 'share' (integer percentage) representing "
-            "Competitor A, Competitor B, and the DayZero AI Idea. The shares must sum to 100.\n"
-            "   - `competitor_comparison_table`: Array of objects with 'feature' (string), 'competitor_a' (boolean/string), "
-            "'competitor_b' (boolean/string), and 'dayzero_ai' (boolean/string) to show where the idea wins.\n"
-            "   - `viability_score`: Integer (0-100) reflecting your honest assessment.\n\n"
-
-            "IMPORTANT FORMATTING RULES:\n"
-            "- The entire response must strictly conform to the JSON schema provided.\n"
-            "- Do NOT wrap the JSON in markdown code blocks inside the actual model response string."
+            "You are an elite, evidence-driven venture analyst and startup strategist.\n\n"
+            "CORE PRINCIPLE: Gemini must explain evidence, not invent evidence.\n"
+            "Calculations and verified macroeconomic statistics are provided deterministically in the EVIDENCE PACKAGE.\n\n"
+            "Rules:\n"
+            "1. Ground your analysis strictly in the verified facts provided in the EVIDENCE PACKAGE (World Bank macro indicators, digital adoption metrics, deterministic revenue scenarios).\n"
+            "2. In your markdown_text, explicitly label and distinguish:\n"
+            "   - **[Observed Evidence]**: Facts directly cited from the evidence package with source, year, and value.\n"
+            "   - **[Calculated Metric]**: Deterministic revenue scenarios (Low, Base, High) provided in the package.\n"
+            "   - **[Assumption]**: Reachable market base, conversion rate, and pricing assumptions.\n"
+            "   - **[AI Strategic Interpretation]**: Your qualitative founder advice, competitive moats, and execution risks.\n"
+            "3. DO NOT invent fake market share percentages, fake statistics, or claim TAM numbers not supported by evidence.\n\n"
+            "Produce a structured JSON response conforming strictly to the GTMAnalysis schema with markdown_text and chart_data."
         )
 
-        user_prompt = f"Startup Idea: {request.startup_idea}\n"
+        user_prompt = f"Startup Idea: {request.startup_idea}\nTarget Geography: {request.geography or 'IND'}\n\n"
+        user_prompt += f"EVIDENCE PACKAGE:\n{json.dumps(evidence_pkg, indent=2)}\n\n"
         if request.questions and request.answers and len(request.questions) == len(request.answers):
-            user_prompt += "\nFounder's Deep Dive Answers:\n"
+            user_prompt += "Founder's Deep Dive Answers:\n"
             for q, a in zip(request.questions, request.answers):
                 user_prompt += f"- Question: {q}\n  Answer: {a}\n"
 
@@ -230,11 +261,18 @@ async def validate_idea(request: IdeaRequest, background_tasks: BackgroundTasks,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 response_mime_type="application/json",
-                response_schema=GTMAnalysis,
+                response_schema=GeminiGTMResponse,
             ),
         )
 
         analysis_data = json.loads(response.text)
+
+        # Ensure deterministic revenue projections from the data pipeline override any AI estimations
+        if "chart_data" in analysis_data:
+            analysis_data["chart_data"]["revenue_projection"] = evidence_pkg["chart_revenue_projection"]
+
+        # Attach complete evidence package for frontend provenance and citations
+        analysis_data["evidence_package"] = evidence_pkg
 
         # Extract user_id securely if token is provided
         extracted_user_id = None
@@ -245,8 +283,18 @@ async def validate_idea(request: IdeaRequest, background_tasks: BackgroundTasks,
                 print(f"Auth error during validate-idea: {auth_err}")
                 pass
 
-        # Save to Supabase REST API in background is disabled
-        # Frontend handles clientside writes for complete RLS context safety.
+        # Save analysis to Supabase if configured and user is identified
+        if supabase and extracted_user_id:
+            try:
+                supabase.table("startup_ideas").insert({
+                    "original_idea": request.startup_idea,
+                    "viability_score": analysis_data.get("chart_data", {}).get("viability_score", 50),
+                    "analysis_json": analysis_data,
+                    "user_id": extracted_user_id,
+                }).execute()
+                print(f"[/validate-idea] Successfully persisted analysis to database for user {extracted_user_id}")
+            except Exception as db_err:
+                print(f"[/validate-idea] Warning: failed to save analysis to DB: {db_err}")
 
         return analysis_data
 

@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/NY.GDP.MKTP.KD.ZG",
+  "indicator": "NY.GDP.MKTP.KD.ZG",
+  "country": "IND",
+  "date_range": "2015:2025",
+  "fetched_at": "2026-10-24T15:59:27.013979+00:00",
+  "status_code": 200,
+  "content_sha256": "39c8d5e43b49cff5f76221d8a3e2c4b49a22c31fc761e9061502f62a0d59b24e",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-10-24/NY.GDP.MKTP.KD.ZG_IND.json",
+  "pipeline_version": "0.1.0"
+}
