@@ -6,7 +6,6 @@ import './index.css'
 import LandingPage from './LandingPage.tsx'
 
 const App = lazy(() => import('./App.tsx'))
-const Login = lazy(() => import('./Login.tsx'))
 const AuthCallback = lazy(() => import('./AuthCallback.tsx'))
 
 createRoot(document.getElementById('root')!).render(
@@ -22,7 +21,8 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/dashboard" element={<App />} />
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<LandingPage initialAuthMode="signin" />} />
+          <Route path="/register" element={<LandingPage initialAuthMode="signup" />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

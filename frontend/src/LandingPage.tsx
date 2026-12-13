@@ -1,16 +1,40 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { supabase } from './supabaseClient';
+import { AuthModal, type AuthModalMode } from './AuthModal';
 
-export default function LandingPage() {
+interface LandingPageProps {
+  initialAuthMode?: AuthModalMode | null;
+}
+
+export default function LandingPage({ initialAuthMode = null }: LandingPageProps) {
   const [activeSet, setActiveSet] = useState(0);
   const [collagePaused, setCollagePaused] = useState(false);
   const [marqueePaused, setMarqueePaused] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode | null>(initialAuthMode);
+  const [hasSession, setHasSession] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     document.documentElement.classList.add('m-enter-done');
     document.documentElement.dataset.ready = '1';
-  }, []);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setHasSession(Boolean(session));
+      if (session && initialAuthMode) {
+        navigate('/dashboard', { replace: true });
+      }
+    });
+  }, [initialAuthMode, navigate]);
+
+  const openAuth = (mode: AuthModalMode) => {
+    setMobileNavOpen(false);
+    if (hasSession) {
+      navigate('/dashboard');
+      return;
+    }
+    setAuthModalMode(mode);
+  };
 
   useEffect(() => {
     if (collagePaused) return;
@@ -48,22 +72,38 @@ export default function LandingPage() {
           </nav>
 
           <div className="hidden lg:flex items-center gap-3">
-            <Link className="dz-nav__link" to="/login">
-              Sign in
-            </Link>
-            <Link className="dz-btn-primary" to="/login">
-              Start validation
-              <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
-                <path className="m-arrow__stem" d="M1 6h8" />
-                <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
-              </svg>
-            </Link>
+            {hasSession ? (
+              <button type="button" onClick={() => navigate('/dashboard')} className="dz-btn-primary">
+                Open workspace
+                <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
+                  <path className="m-arrow__stem" d="M1 6h8" />
+                  <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
+                </svg>
+              </button>
+            ) : (
+              <>
+                <button type="button" onClick={() => openAuth('signin')} className="dz-nav__link cursor-pointer">
+                  Sign in
+                </button>
+                <button type="button" onClick={() => openAuth('signup')} className="dz-btn-primary cursor-pointer">
+                  Start validation
+                  <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
+                    <path className="m-arrow__stem" d="M1 6h8" />
+                    <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
+                  </svg>
+                </button>
+              </>
+            )}
           </div>
 
           <div className="flex lg:hidden items-center gap-2">
-            <Link className="dz-btn-primary text-sm px-4 h-10" to="/login">
-              Start
-            </Link>
+            <button
+              type="button"
+              onClick={() => openAuth(hasSession ? 'signin' : 'signup')}
+              className="dz-btn-primary text-sm px-4 h-10 cursor-pointer"
+            >
+              {hasSession ? 'Workspace' : 'Start'}
+            </button>
             <button
               type="button"
               onClick={() => setMobileNavOpen((o) => !o)}
@@ -100,12 +140,20 @@ export default function LandingPage() {
               </a>
             </div>
             <div className="pt-2 flex flex-col gap-2">
-              <Link className="dz-btn-secondary w-full" to="/login" onClick={() => setMobileNavOpen(false)}>
-                Sign in
-              </Link>
-              <Link className="dz-btn-primary w-full" to="/login" onClick={() => setMobileNavOpen(false)}>
-                Start validation
-              </Link>
+              {hasSession ? (
+                <button type="button" className="dz-btn-primary w-full cursor-pointer" onClick={() => { setMobileNavOpen(false); navigate('/dashboard'); }}>
+                  Open workspace
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="dz-btn-secondary w-full cursor-pointer" onClick={() => openAuth('signin')}>
+                    Sign in
+                  </button>
+                  <button type="button" className="dz-btn-primary w-full cursor-pointer" onClick={() => openAuth('signup')}>
+                    Start validation
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -130,13 +178,17 @@ export default function LandingPage() {
                 </p>
 
                 <div className="flex flex-wrap items-center gap-4 pt-1">
-                  <Link className="dz-btn-primary h-12 px-6 text-base" to="/login">
-                    Start validation
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signup')}
+                    className="dz-btn-primary h-12 px-6 text-base cursor-pointer"
+                  >
+                    {hasSession ? 'Open workspace' : 'Start validation'}
                     <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
                       <path className="m-arrow__stem" d="M1 6h8" />
                       <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
                     </svg>
-                  </Link>
+                  </button>
                   <a className="dz-link text-[15px]" href="#workflow">
                     See pipeline steps
                   </a>
@@ -144,16 +196,16 @@ export default function LandingPage() {
 
                 <dl className="grid grid-cols-3 gap-4 pt-6 border-t border-black/10">
                   <div>
-                    <dt className="text-[12px] text-[#6b6b6b]">Public APIs</dt>
-                    <dd className="dz-mono text-lg font-medium text-[#111111] mt-0.5">3 live</dd>
+                    <dt className="text-[12px] text-[#6b6b6b]">Public sources</dt>
+                    <dd className="dz-mono text-base font-medium text-[#111111] mt-0.5">WB · HN · OA</dd>
                   </div>
                   <div>
-                    <dt className="text-[12px] text-[#6b6b6b]">Macro lake</dt>
-                    <dd className="dz-mono text-lg font-medium text-[#111111] mt-0.5">132 rows</dd>
+                    <dt className="text-[12px] text-[#6b6b6b]">Regions</dt>
+                    <dd className="dz-mono text-base font-medium text-[#111111] mt-0.5">IND · USA · WLD</dd>
                   </div>
                   <div>
                     <dt className="text-[12px] text-[#6b6b6b]">Revenue tiers</dt>
-                    <dd className="dz-mono text-lg font-medium text-[#111111] mt-0.5">3 scenarios</dd>
+                    <dd className="dz-mono text-base font-medium text-[#111111] mt-0.5">3 scenarios</dd>
                   </div>
                 </dl>
               </div>
@@ -215,7 +267,7 @@ export default function LandingPage() {
                                 <div className="font-medium text-[#111111]">Total population</div>
                                 <div className="dz-mono text-[11px] text-[#6b6b6b]">SP.POP.TOTL · 2025</div>
                               </div>
-                              <span className="dz-mono font-medium text-[#111111]">1,463.8M</span>
+                              <span className="dz-mono font-medium text-[#111111]">1,463.9M</span>
                             </div>
                             <div className="py-2.5 flex items-baseline justify-between gap-3">
                               <div>
@@ -234,7 +286,7 @@ export default function LandingPage() {
                             <div className="pt-2.5 flex items-baseline justify-between gap-3">
                               <div>
                                 <div className="font-medium text-[#111111]">Mobile cellular</div>
-                                <div className="dz-mono text-[11px] text-[#6b6b6b]">IT.CEL.SETS.P2 · 2024</div>
+                                <div className="dz-mono text-[11px] text-[#6b6b6b]">IT.CEL.SETS.P2 · 2025</div>
                               </div>
                               <span className="dz-mono font-medium text-[#111111]">79.4 / 100</span>
                             </div>
@@ -244,28 +296,27 @@ export default function LandingPage() {
 
                       <div className="sm:col-span-5 flex flex-col gap-4 justify-between">
                         <div className="dz-collage-dark space-y-2.5">
-                          <div className="text-[12px] text-[#a3a3a3]">Composite viability</div>
-                          <div className="dz-mono text-3xl font-medium text-white">78 / 100</div>
-                          <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
-                            <div className="h-full w-[78%] bg-[#1a4be0] rounded-full" />
+                          <div className="text-[12px] text-[#a3a3a3]">Evaluation rubric</div>
+                          <div className="dz-mono text-2xl font-medium text-white">5 scored areas</div>
+                          <div className="text-[12px] text-[#d4d4d4] leading-relaxed">
+                            Market Timing · Readiness · Edge · Unit Economics · Risk
                           </div>
-                          <div className="text-[12px] text-[#a3a3a3]">5 scored areas · 0 made-up market sizes</div>
                         </div>
 
                         <div className="dz-collage-card space-y-2.5 text-[13px]">
-                          <div className="font-medium text-[#111111]">Live market pulse</div>
+                          <div className="font-medium text-[#111111]">Live endpoints queried</div>
                           <div className="divide-y divide-black/8">
                             <div className="py-1.5 flex justify-between gap-2">
-                              <span className="text-[#6b6b6b]">World Bank API</span>
-                              <span className="dz-mono text-[#1a4be0] font-medium">200 OK</span>
+                              <span className="text-[#6b6b6b]">World Bank v2</span>
+                              <span className="dz-mono text-[#1a4be0] font-medium">Macro + sector</span>
                             </div>
                             <div className="py-1.5 flex justify-between gap-2">
                               <span className="text-[#6b6b6b]">HN Algolia</span>
-                              <span className="dz-mono text-[#111111] font-medium">42 threads</span>
+                              <span className="dz-mono text-[#111111] font-medium">Discussions</span>
                             </div>
                             <div className="pt-1.5 flex justify-between gap-2">
-                              <span className="text-[#6b6b6b]">OpenAlex Works</span>
-                              <span className="dz-mono text-[#111111] font-medium">1,840 papers</span>
+                              <span className="text-[#6b6b6b]">OpenAlex</span>
+                              <span className="dz-mono text-[#111111] font-medium">2019+ research</span>
                             </div>
                           </div>
                         </div>
@@ -278,52 +329,52 @@ export default function LandingPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
                       <div className="sm:col-span-7 dz-collage-card">
                         <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-black/10">
-                          <span className="text-[15px] font-medium text-[#111111]">Year-1 revenue scenarios</span>
-                          <span className="dz-mono text-[11px] text-[#1a4be0]">[Calculated]</span>
+                          <span className="text-[15px] font-medium text-[#111111]">Sample math · Year 1</span>
+                          <span className="dz-mono text-[11px] text-[#1a4be0]">[Example formula]</span>
                         </div>
                         <div className="divide-y divide-black/8 text-[13px]">
                           <div className="py-3 flex items-baseline justify-between gap-3">
                             <div>
                               <div className="font-medium text-[#111111]">Low (0.5% conversion)</div>
-                              <div className="dz-mono text-[11px] text-[#6b6b6b]">77 accounts · Year 1 gross</div>
+                              <div className="dz-mono text-[11px] text-[#6b6b6b]">50 accounts · 50 &times; 1,000 &times; 12</div>
                             </div>
-                            <span className="dz-mono font-medium text-[#111111]">INR 13.8L</span>
+                            <span className="dz-mono font-medium text-[#111111]">INR 6.0L</span>
                           </div>
                           <div className="py-3 flex items-baseline justify-between gap-3">
                             <div>
                               <div className="font-medium text-[#111111]">Base (1.5% conversion)</div>
-                              <div className="dz-mono text-[11px] text-[#6b6b6b]">231 accounts · Year 1 gross</div>
+                              <div className="dz-mono text-[11px] text-[#6b6b6b]">150 accounts · 150 &times; 1,000 &times; 12</div>
                             </div>
-                            <span className="dz-mono font-medium text-[#1a4be0]">INR 41.5L</span>
+                            <span className="dz-mono font-medium text-[#1a4be0]">INR 18.0L</span>
                           </div>
                           <div className="pt-3 flex items-baseline justify-between gap-3">
                             <div>
                               <div className="font-medium text-[#111111]">High (3.0% conversion)</div>
-                              <div className="dz-mono text-[11px] text-[#6b6b6b]">462 accounts · Year 1 gross</div>
+                              <div className="dz-mono text-[11px] text-[#6b6b6b]">300 accounts · 300 &times; 1,000 &times; 12</div>
                             </div>
-                            <span className="dz-mono font-medium text-[#111111]">INR 83.0L</span>
+                            <span className="dz-mono font-medium text-[#111111]">INR 36.0L</span>
                           </div>
                         </div>
                       </div>
 
                       <div className="sm:col-span-5 flex flex-col gap-4 justify-between">
                         <div className="dz-collage-card space-y-2.5 text-[13px]">
-                          <div className="font-medium text-[#111111]">Calibrated inputs</div>
+                          <div className="font-medium text-[#111111]">Example inputs</div>
                           <div className="divide-y divide-black/8">
                             <div className="py-2 flex justify-between gap-2">
-                              <span className="text-[#6b6b6b]">Reachable SMBs</span>
-                              <span className="dz-mono text-[#111111] font-medium">15,400</span>
+                              <span className="text-[#6b6b6b]">Target accounts</span>
+                              <span className="dz-mono text-[#111111] font-medium">10,000</span>
                             </div>
                             <div className="pt-2 flex justify-between gap-2">
                               <span className="text-[#6b6b6b]">Monthly price</span>
-                              <span className="dz-mono text-[#1a4be0] font-medium">INR 1,499</span>
+                              <span className="dz-mono text-[#1a4be0] font-medium">INR 1,000</span>
                             </div>
                           </div>
                         </div>
 
                         <div className="dz-collage-dark space-y-1.5 text-[13px]">
-                          <div className="text-[#a3a3a3] text-[12px]">Editable sensitivity</div>
-                          <div className="font-medium text-white">Change target accounts, price, or conversion rate live</div>
+                          <div className="text-[#a3a3a3] text-[12px]">Editable inside workspace</div>
+                          <div className="font-medium text-white">Swap target accounts, monthly price, or conversion rates live</div>
                         </div>
                       </div>
                     </div>
@@ -338,30 +389,30 @@ export default function LandingPage() {
                           <div className="dz-mono text-3xl font-medium text-white mt-1">4 tags</div>
                         </div>
                         <div className="space-y-1.5 dz-mono text-[12px] text-[#d4d4d4]">
-                          <div>[Observed Fact]</div>
-                          <div>[Calculated Number]</div>
-                          <div>[Your Assumption]</div>
-                          <div>[AI Suggestion]</div>
+                          <div>[Observed Evidence]</div>
+                          <div>[Calculated Metric]</div>
+                          <div>[Assumption]</div>
+                          <div>[AI Interpretation]</div>
                         </div>
                       </div>
 
                       <div className="sm:col-span-7 dz-collage-card space-y-3">
                         <div className="flex items-center justify-between gap-2 pb-3 border-b border-black/10">
                           <span className="text-[15px] font-medium text-[#111111]">Saved securely</span>
-                          <span className="dz-mono text-[11px] text-[#1a4be0]">Cloud DB</span>
+                          <span className="dz-mono text-[11px] text-[#1a4be0]">Supabase + Backup</span>
                         </div>
                         <div className="divide-y divide-black/8 text-[13px]">
                           <div className="py-2.5 flex items-baseline justify-between gap-3">
                             <div>
                               <div className="font-medium text-[#111111]">Market data backup</div>
-                              <div className="text-[12px] text-[#6b6b6b]">Cached locally when offline</div>
+                              <div className="text-[12px] text-[#6b6b6b]">Local Parquet snapshot fallback</div>
                             </div>
-                            <span className="dz-mono text-[#1a4be0] font-medium">132 series</span>
+                            <span className="dz-mono text-[#1a4be0] font-medium">Automatic</span>
                           </div>
                           <div className="pt-2.5 flex items-baseline justify-between gap-3">
                             <div>
                               <div className="font-medium text-[#111111]">User history</div>
-                              <div className="text-[12px] text-[#6b6b6b]">Private to your account</div>
+                              <div className="text-[12px] text-[#6b6b6b]">Private per authenticated account</div>
                             </div>
                             <span className="dz-mono text-[#111111] font-medium">Protected</span>
                           </div>
@@ -387,9 +438,9 @@ export default function LandingPage() {
                   Every validation pairs live World Bank, Hacker News, and research records with editable revenue scenarios inside a single review sheet.
                 </p>
                 <p>
-                  <Link className="dz-link" to="/login">
+                  <button type="button" onClick={() => openAuth('signin')} className="dz-link cursor-pointer">
                     Open validation workspace &rarr;
-                  </Link>
+                  </button>
                 </p>
               </div>
             </div>
@@ -399,7 +450,7 @@ export default function LandingPage() {
                 <div className="ui ui-panel ui-win" data-ui="window">
                   <div className="ui-win__bar">
                     <span className="ui-dots" aria-hidden="true"><i /><i /><i /></span>
-                    <span className="ui-win__crumb">DayZero <i>/</i> <b>Memos</b></span>
+                    <span className="ui-win__crumb">DayZero <i>/</i> <b>Sample Workspace</b></span>
                     <span className="ui-spacer" />
                     <span className="ui-win__search" aria-hidden="true">
                       <svg className="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
@@ -409,53 +460,53 @@ export default function LandingPage() {
                   </div>
                   <div className="ui-win__body">
                     <nav className="ui-win__side" aria-hidden="true">
-                      <span className="ui-win__nav is-on">All<em>9</em></span>
-                      <span className="ui-win__nav">India<em>5</em></span>
-                      <span className="ui-win__nav">USA<em>2</em></span>
-                      <span className="ui-win__nav">Global<em>2</em></span>
+                      <span className="ui-win__nav is-on">All</span>
+                      <span className="ui-win__nav">India</span>
+                      <span className="ui-win__nav">USA</span>
+                      <span className="ui-win__nav">Global</span>
                       <span className="ui-win__label">Sectors</span>
                       <span className="ui-win__nav"><span className="ui-win__hash">#</span>fintech</span>
-                      <span className="ui-win__nav"><span className="ui-win__hash">#</span>b2b-saas</span>
+                      <span className="ui-win__nav"><span className="ui-win__hash">#</span>healthtech</span>
                     </nav>
                     <div className="ui-win__main">
                       <div className="ui-win__cols" aria-hidden="true">
-                        <span>Region</span><span>Startup idea</span><span>Status</span><span>Score</span>
+                        <span>Region</span><span>Sample thesis</span><span>Mode</span><span>Stage</span>
                       </div>
                       <ul className="ui-win__rows">
                         <li className="ui-win__row is-sel">
                           <span className="ui-avatar" data-tone="1">IN</span>
                           <span className="ui-win__who">GST reconciliation tool</span>
-                          <span className="ui-win__sub">Fintech · B2B</span>
-                          <span className="ui-win__st is-done">Verified</span>
-                          <span className="ui-win__age">81</span>
+                          <span className="ui-win__sub">Fintech · SMB</span>
+                          <span className="ui-win__st is-done">Sample</span>
+                          <span className="ui-win__age">Ready</span>
                         </li>
                         <li className="ui-win__row">
                           <span className="ui-avatar" data-tone="3">IN</span>
                           <span className="ui-win__who">Kirana credit ledger</span>
                           <span className="ui-win__sub">Retail · SMB</span>
-                          <span className="ui-win__st is-done">Verified</span>
-                          <span className="ui-win__age">74</span>
+                          <span className="ui-win__st is-done">Sample</span>
+                          <span className="ui-win__age">Ready</span>
                         </li>
                         <li className="ui-win__row">
                           <span className="ui-avatar" data-tone="4">US</span>
                           <span className="ui-win__who">Clinic prior-auth copilot</span>
                           <span className="ui-win__sub">Healthtech</span>
-                          <span className="ui-win__st is-done">Verified</span>
-                          <span className="ui-win__age">79</span>
+                          <span className="ui-win__st is-done">Sample</span>
+                          <span className="ui-win__age">Ready</span>
                         </li>
                         <li className="ui-win__row">
                           <span className="ui-avatar" data-tone="2">GL</span>
                           <span className="ui-win__who">Waste sorting vision API</span>
                           <span className="ui-win__sub">Climate · B2B</span>
-                          <span className="ui-win__st is-work">Fetching</span>
-                          <span className="ui-win__age">68</span>
+                          <span className="ui-win__st is-work">Sample</span>
+                          <span className="ui-win__age">Draft</span>
                         </li>
                         <li className="ui-win__row">
                           <span className="ui-avatar" data-tone="5">IN</span>
                           <span className="ui-win__who">Cold-chain milk monitor</span>
                           <span className="ui-win__sub">Agritech</span>
-                          <span className="ui-win__st is-done">Verified</span>
-                          <span className="ui-win__age">72</span>
+                          <span className="ui-win__st is-done">Sample</span>
+                          <span className="ui-win__age">Ready</span>
                         </li>
                       </ul>
                     </div>
@@ -467,26 +518,26 @@ export default function LandingPage() {
                 <div className="ui ui-panel ui-chat" data-ui="chat">
                   <div className="ui-head">
                     <span className="ui-agent" aria-hidden="true" />
-                    <div className="ui-title">Evidence synthesis</div>
-                    <span className="ui-chat__online">Live</span>
+                    <div className="ui-title">Evidence synthesis preview</div>
+                    <span className="ui-chat__online">Example</span>
                     <span className="ui-spacer" />
                   </div>
                   <div className="ui-chat__body">
-                    <div className="ui-chat__day">GST reconciliation tool · IND</div>
+                    <div className="ui-chat__day">Sample validation workflow · IND</div>
                     <div className="ui-msg ui-msg--me">
                       <span className="ui-msg__text">
-                        Check digital readiness, live builder activity, and Year 1 revenue at INR 2,499/mo.
+                        Check India digital readiness, live public discussions, and revenue at INR 1,000/mo.
                       </span>
                     </div>
                     <div className="ui-msg ui-msg--bot">
                       <span className="ui-agent ui-msg__av" aria-hidden="true" />
                       <span className="ui-msg__col">
                         <span className="ui-chat__answer">
-                          <b>[Observed Evidence]</b> India internet adoption reached <b>70.0%</b> (World Bank, 2025) with <b>1,840</b> indexed fintech works and <b>42</b> recent HN threads. <b>[Calculated Metric]</b> At 1.5% conversion across 15,400 calibrated accounts, Year 1 gross revenue is <b>INR 69.2L</b>.
+                          <b>[Observed Evidence]</b> India internet adoption reached <b>70.0%</b> (World Bank, 2025) alongside live HN &amp; OpenAlex checks. <b>[Calculated Metric]</b> At 1.5% conversion across 10,000 target accounts, Year 1 gross revenue equals <b>INR 18.0L</b>.
                         </span>
                         <span className="ui-chat__srcs">
                           <span className="ui-chat__src">World Bank · IND</span>
-                          <span className="ui-chat__src">HN Algolia · Live</span>
+                          <span className="ui-chat__src">Formula math</span>
                         </span>
                       </span>
                     </div>
@@ -524,13 +575,13 @@ export default function LandingPage() {
                       <div className="ui ui-panel ui-stat" data-ui="stat">
                         <div className="ui-stat__head">
                           <div className="ui-stat__top">
-                            <span className="ui-stat__label">Curated records active</span>
+                            <span className="ui-stat__label">Macro + live sector feeds</span>
                             <span className="ui-stat__range">3 regions</span>
                           </div>
                           <div className="ui-stat__line">
-                            <span className="ui-stat__num">132</span>
-                            <span className="ui-chip ui-chip--plain ui-stat__delta">0 duplicates</span>
-                            <span className="ui-stat__sub">World Bank + live sector</span>
+                            <span className="ui-stat__num">3 APIs</span>
+                            <span className="ui-chip ui-chip--plain ui-stat__delta">Deduplicated</span>
+                            <span className="ui-stat__sub">World Bank · HN · OpenAlex</span>
                           </div>
                         </div>
                         <div className="ui-stat__chart">
@@ -608,8 +659,8 @@ export default function LandingPage() {
                           <li className="ui-note">
                             <span className="ui-agent ui-note__av" aria-hidden="true" />
                             <span className="ui-note__text">
-                              <span className="ui-note__title">Base tier recalculated<time>now</time></span>
-                              <span className="ui-note__body">1.5% conv &middot; Year 1 INR 41.5L</span>
+                              <span className="ui-note__title">Base tier (sample: 10k &times; INR 1k)<time>1.5% rate</time></span>
+                              <span className="ui-note__body">150 paying &middot; Year 1 INR 18.0L</span>
                             </span>
                           </li>
                           <li className="ui-note">
@@ -617,8 +668,8 @@ export default function LandingPage() {
                               <svg className="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4" /></svg>
                             </span>
                             <span className="ui-note__text">
-                              <span className="ui-note__title">Conservative tier locked<time>1s</time></span>
-                              <span className="ui-note__body">0.5% conv &middot; Year 1 INR 13.8L</span>
+                              <span className="ui-note__title">Conservative tier<time>0.5% rate</time></span>
+                              <span className="ui-note__body">50 paying &middot; Year 1 INR 6.0L</span>
                             </span>
                           </li>
                           <li className="ui-note">
@@ -626,8 +677,8 @@ export default function LandingPage() {
                               <svg className="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4" /></svg>
                             </span>
                             <span className="ui-note__text">
-                              <span className="ui-note__title">High tier computed<time>1s</time></span>
-                              <span className="ui-note__body">3.0% conv &middot; Year 1 INR 83.0L</span>
+                              <span className="ui-note__title">High tier<time>3.0% rate</time></span>
+                              <span className="ui-note__body">300 paying &middot; Year 1 INR 36.0L</span>
                             </span>
                           </li>
                         </ul>
@@ -735,9 +786,9 @@ export default function LandingPage() {
                   </p>
                 </div>
                 <p className="pt-1">
-                  <Link className="dz-link" to="/login">
+                  <button type="button" onClick={() => openAuth('signup')} className="dz-link cursor-pointer">
                     Run a validation now &rarr;
-                  </Link>
+                  </button>
                 </p>
               </div>
 
@@ -750,10 +801,10 @@ export default function LandingPage() {
                       <code className="ui-pipe__ref">validate</code>
                       <span className="ui-spacer" />
                       <span className="ui-pipe__total">
-                        <span>2.4s</span>
+                        <span>Concurrent</span>
                       </span>
                       <span className="ui-chip ui-chip--ink ui-chip--live ui-pipe__chip">
-                        Running
+                        Pipeline
                       </span>
                     </div>
                     <ol className="ui-pipe__steps">
@@ -761,33 +812,33 @@ export default function LandingPage() {
                         <span className="ui-pipe__ico"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5" /></svg></span>
                         <span className="ui-pipe__name"><span className="ui-pipe__nm">World Bank</span></span>
                         <code className="ui-pipe__cmd">macro + sector</code>
-                        <span className="ui-pipe__time">0.4s</span>
+                        <span className="ui-pipe__time">Step 1</span>
                         <span className="ui-pipe__bar"><i /></span>
                       </li>
                       <li className="ui-pipe__step is-done">
                         <span className="ui-pipe__ico"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5" /></svg></span>
                         <span className="ui-pipe__name"><span className="ui-pipe__nm">HN Algolia</span></span>
-                        <code className="ui-pipe__cmd">live threads</code>
-                        <span className="ui-pipe__time">0.6s</span>
+                        <code className="ui-pipe__cmd">discussions</code>
+                        <span className="ui-pipe__time">Step 1</span>
                         <span className="ui-pipe__bar"><i /></span>
                       </li>
                       <li className="ui-pipe__step is-run" style={{ '--k': '0.65' } as React.CSSProperties}>
                         <span className="ui-pipe__ico"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5" /></svg></span>
                         <span className="ui-pipe__name"><span className="ui-pipe__nm">OpenAlex</span></span>
-                        <code className="ui-pipe__cmd">works index</code>
-                        <span className="ui-pipe__time">0.5s</span>
+                        <code className="ui-pipe__cmd">2019+ works</code>
+                        <span className="ui-pipe__time">Step 1</span>
                         <span className="ui-pipe__bar"><i /></span>
                       </li>
                       <li className="ui-pipe__step">
                         <span className="ui-pipe__ico"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5" /></svg></span>
-                        <span className="ui-pipe__name"><span className="ui-pipe__nm">Revenue Model</span></span>
+                        <span className="ui-pipe__name"><span className="ui-pipe__nm">Revenue &amp; Memo</span></span>
                         <code className="ui-pipe__cmd">3 scenarios</code>
-                        <span className="ui-pipe__time">Queued</span>
+                        <span className="ui-pipe__time">Step 2</span>
                         <span className="ui-pipe__bar"><i /></span>
                       </li>
                     </ol>
                     <div className="ui-pipe__log" aria-hidden="true">
-                      <span className="ui-pipe__line is-on"><b>$</b>api.openalex.org/works -&gt; 200 OK</span>
+                      <span className="ui-pipe__line is-on"><b>$</b>evidence_pkg &rarr; deterministic_scenarios &rarr; memo</span>
                     </div>
                   </div>
                 </div>
@@ -806,9 +857,9 @@ export default function LandingPage() {
                   How DayZero AI sources evidence, calculates revenue, and handles missing or lagged data.
                 </p>
                 <p>
-                  <Link className="dz-link" to="/login">
+                  <button type="button" onClick={() => openAuth('signin')} className="dz-link cursor-pointer">
                     Sign in to validate an idea &rarr;
-                  </Link>
+                  </button>
                 </p>
               </div>
 
@@ -863,13 +914,17 @@ export default function LandingPage() {
                 Free workspace. Real public sources, clear revenue math, and saved validation history.
               </p>
             </div>
-            <Link className="dz-btn-primary h-14 px-8 text-base self-start lg:self-auto" to="/login">
-              Start validation
+            <button
+              type="button"
+              onClick={() => openAuth('signup')}
+              className="dz-btn-primary h-14 px-8 text-base self-start lg:self-auto cursor-pointer"
+            >
+              {hasSession ? 'Open workspace' : 'Start validation'}
               <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
                 <path className="m-arrow__stem" d="M1 6h8" />
                 <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
               </svg>
-            </Link>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
@@ -901,7 +956,11 @@ export default function LandingPage() {
             <div className="md:col-span-2 space-y-3 text-sm">
               <h3 className="text-[#a3a3a3] font-medium text-xs uppercase tracking-wider">Workspace</h3>
               <ul className="space-y-2 text-[#e5e5e5]">
-                <li><Link className="hover:text-white" to="/login">Sign in</Link></li>
+                <li>
+                  <button type="button" onClick={() => openAuth('signin')} className="hover:text-white cursor-pointer">
+                    {hasSession ? 'Open workspace' : 'Sign in'}
+                  </button>
+                </li>
                 <li><Link className="hover:text-white" to="/dashboard">Dashboard</Link></li>
                 <li><a className="hover:text-white" href="#questions">Questions</a></li>
               </ul>
@@ -924,6 +983,12 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+
+      <AuthModal
+        isOpen={authModalMode !== null}
+        initialMode={authModalMode ?? 'signin'}
+        onClose={() => setAuthModalMode(null)}
+      />
     </div>
   );
 }

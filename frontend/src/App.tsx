@@ -49,6 +49,7 @@ import {
   sanitizeMemoMarkdown,
 } from './exportUtils';
 import { formatMoney } from './formatters';
+import { AuthModal } from './AuthModal';
 
 interface RevenueProjection {
   year: string;
@@ -640,9 +641,7 @@ function App() {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
       setSession(s);
       setAuthLoading(false);
-      if (!s) {
-        navigate('/login');
-      } else if (s.access_token) {
+      if (s?.access_token) {
         fetchHistory(s.access_token);
       }
     });
@@ -651,17 +650,18 @@ function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
-      if (!s) {
-        navigate('/login');
+      if (s?.access_token) {
+        fetchHistory(s.access_token);
       }
     });
     return () => subscription.unsubscribe();
-  }, [navigate, fetchHistory]);
+  }, [fetchHistory]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     setAnalysis(null);
     setOriginalIdea('');
+    navigate('/', { replace: true });
   };
 
   const handleDeepDive = async (e: React.MouseEvent) => {
@@ -756,6 +756,19 @@ function App() {
     return (
       <div className="min-h-screen bg-[#f4f4f4] flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-[#1a4be0] animate-spin" />
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-[#f4f4f4]">
+        <AuthModal
+          isOpen={true}
+          initialMode="signin"
+          onClose={() => navigate('/')}
+          onSuccess={() => {}}
+        />
       </div>
     );
   }

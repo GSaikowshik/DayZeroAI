@@ -68,10 +68,10 @@ export default function AuthCallback() {
               <p className="text-sm text-[#6b6b6b]">{error}</p>
               <button
                 type="button"
-                onClick={() => navigate('/login', { replace: true })}
+                onClick={() => navigate('/', { replace: true })}
                 className="dz-btn-primary w-full justify-center"
               >
-                Back to Sign In
+                Back to Home
               </button>
             </>
           ) : (
