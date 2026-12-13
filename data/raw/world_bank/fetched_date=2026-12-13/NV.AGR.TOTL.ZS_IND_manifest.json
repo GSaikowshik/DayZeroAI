@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/NV.AGR.TOTL.ZS",
+  "indicator": "NV.AGR.TOTL.ZS",
+  "country": "IND",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T19:05:02.018657+00:00",
+  "status_code": 200,
+  "content_sha256": "00d021b31e4a0d5afdc382ccd976e589cfdfd23146a3f097ca19b053be3a8743",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/NV.AGR.TOTL.ZS_IND.json",
+  "pipeline_version": "0.1.0"
+}

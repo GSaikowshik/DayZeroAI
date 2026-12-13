@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/WLD/indicator/SE.XPD.TOTL.GD.ZS",
+  "indicator": "SE.XPD.TOTL.GD.ZS",
+  "country": "WLD",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T19:01:29.248560+00:00",
+  "status_code": 200,
+  "content_sha256": "ea38eb66547a3a8b0bbb3c93a6db9f5c58dafd5309d52045256e9cc778ae6e38",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/SE.XPD.TOTL.GD.ZS_WLD.json",
+  "pipeline_version": "0.1.0"
+}

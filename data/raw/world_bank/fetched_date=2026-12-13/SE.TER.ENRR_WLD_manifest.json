@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/WLD/indicator/SE.TER.ENRR",
+  "indicator": "SE.TER.ENRR",
+  "country": "WLD",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T19:01:29.248560+00:00",
+  "status_code": 200,
+  "content_sha256": "5c7e54a9fcbe7e31ad5c98695894872f684d63011b4a729a3195301660f995c2",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/SE.TER.ENRR_WLD.json",
+  "pipeline_version": "0.1.0"
+}

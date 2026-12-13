@@ -32,3 +32,7 @@ frontend/.env.*
 Thumbs.db
 *.ini
 .site-packages/
+.vscode/
+.agents/
+.taste-skill/
+skills-lock.json

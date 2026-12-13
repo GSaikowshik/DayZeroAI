@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/FX.OWN.TOTL.ZS",
+  "indicator": "FX.OWN.TOTL.ZS",
+  "country": "IND",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T18:17:48.474605+00:00",
+  "status_code": 200,
+  "content_sha256": "5449e15b0de67fcf7613a2ba8cd9ade12716771b7076c82df2795f11a61ff770",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/FX.OWN.TOTL.ZS_IND.json",
+  "pipeline_version": "0.1.0"
+}

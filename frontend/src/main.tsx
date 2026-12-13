@@ -1,25 +1,33 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from "@vercel/analytics/react"
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import './index.css'
-import App from './App.tsx'
 import LandingPage from './LandingPage.tsx'
-import Login from './Login.tsx'
-import AuthCallback from './AuthCallback.tsx'
+
+const App = lazy(() => import('./App.tsx'))
+const Login = lazy(() => import('./Login.tsx'))
+const AuthCallback = lazy(() => import('./AuthCallback.tsx'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/dashboard" element={<App />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/auth/callback" element={<AuthCallback />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#f4f4f4] flex items-center justify-center text-sm text-[#6b6b6b] font-mono">
+            Loading workspace...
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/dashboard" element={<App />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/auth/callback" element={<AuthCallback />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
     <Analytics />
   </StrictMode>,
 )
-

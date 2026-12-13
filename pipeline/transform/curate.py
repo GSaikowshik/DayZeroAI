@@ -51,7 +51,10 @@ class SilverCurator:
         }
 
         fetched_at_str = datetime.now(timezone.utc).isoformat()
-        rel_raw_path = str(json_path.relative_to(self.root_dir))
+        try:
+            rel_raw_path = str(json_path.relative_to(self.root_dir))
+        except ValueError:
+            rel_raw_path = str(json_path)
 
         for obs in observations:
             val = obs.get("value")
@@ -70,7 +73,13 @@ class SilverCurator:
             evidence_id = f"wb_{indicator_id}_{country_iso}_{date_year}".lower()
 
             quality_warnings = []
-            if val is None:
+            val_float = None
+            if val is not None:
+                try:
+                    val_float = float(val)
+                except (ValueError, TypeError):
+                    quality_warnings.append(f"Non-numeric indicator value: {val}")
+            else:
                 quality_warnings.append("Missing or null indicator value")
 
             rec = {
@@ -82,9 +91,9 @@ class SilverCurator:
                 "indicator_name": indicator_name,
                 "country_code": country_iso,
                 "period": str(date_year),
-                "value": float(val) if val is not None else None,
+                "value": val_float,
                 "unit": "standard",
-                "quality_status": "verified" if val is not None else "missing",
+                "quality_status": "verified" if val_float is not None else "missing",
                 "warnings": "; ".join(quality_warnings) if quality_warnings else "none",
                 "fetched_at": fetched_at_str,
                 "raw_file": rel_raw_path,

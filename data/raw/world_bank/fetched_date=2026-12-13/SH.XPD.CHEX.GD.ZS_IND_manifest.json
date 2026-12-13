@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/SH.XPD.CHEX.GD.ZS",
+  "indicator": "SH.XPD.CHEX.GD.ZS",
+  "country": "IND",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T19:22:08.583651+00:00",
+  "status_code": 200,
+  "content_sha256": "a89d42b55e9f85822dc4dd945e02b80b50f0a9a32450702a3601c6ec12ae715f",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/SH.XPD.CHEX.GD.ZS_IND.json",
+  "pipeline_version": "0.1.0"
+}

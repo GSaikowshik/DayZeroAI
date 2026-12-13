@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/USA/indicator/NY.GDP.PCAP.CD",
+  "indicator": "NY.GDP.PCAP.CD",
+  "country": "USA",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T17:47:21.503020+00:00",
+  "status_code": 200,
+  "content_sha256": "b8d775e60586bd45423b30d473bbac4b6b9f8e75b7b247658031c391c3680f7a",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/NY.GDP.PCAP.CD_USA.json",
+  "pipeline_version": "0.1.0"
+}

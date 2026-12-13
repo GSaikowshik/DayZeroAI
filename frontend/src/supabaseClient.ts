@@ -8,8 +8,3 @@ if (!supabaseUrl || !supabaseKey) {
 }
 
 export const supabase = createClient(supabaseUrl || 'https://placeholder.supabase.co', supabaseKey || 'placeholder');
-if (!supabaseUrl || !supabaseKey) {
-  console.warn('VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is missing from environment variables.');
-}
-
-export const supabase = createClient(supabaseUrl || 'https://placeholder.supabase.co', supabaseKey || 'placeholder');

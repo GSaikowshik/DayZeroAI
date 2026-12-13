@@ -31,11 +31,6 @@ CREATE POLICY "Allow public read on market indicators"
   FOR SELECT
   USING (true);
 
--- Allow inserting market indicators
-DROP POLICY IF EXISTS "Allow write market indicators" ON market_indicators;
-CREATE POLICY "Allow write market indicators"
-  ON market_indicators
-  FOR ALL
-  USING (true)
-  WITH CHECK (true);
+-- Note: No public write policy is created. Writes are reserved for service_role,
+-- which bypasses RLS and allows backend pipelines to upsert data securely.
 

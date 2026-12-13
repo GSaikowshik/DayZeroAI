@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/SL.AGR.EMPL.ZS",
+  "indicator": "SL.AGR.EMPL.ZS",
+  "country": "IND",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T19:05:02.018657+00:00",
+  "status_code": 200,
+  "content_sha256": "b1f1abb43720f4d67351b2ce02f64204638e1ad075dfad6a0cc238fd4f06968c",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/SL.AGR.EMPL.ZS_IND.json",
+  "pipeline_version": "0.1.0"
+}

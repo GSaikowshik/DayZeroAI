@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, LogIn, UserPlus, Sparkles, Eye, EyeOff, LineChart } from 'lucide-react';
+import { Eye, EyeOff, Loader2, LogIn, UserPlus, CheckCircle2 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { useNavigate, Link } from 'react-router-dom';
 
@@ -35,50 +34,29 @@ export default function Login() {
         const { error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
         setIsSignupSuccess(true);
+      } else if (loginMethod === 'magiclink') {
+        const redirectUrl = `${window.location.origin}/auth/callback`;
+        const { error } = await supabase.auth.signInWithOtp({
+          email,
+          options: {
+            emailRedirectTo: redirectUrl,
+          },
+        });
+        if (error) throw error;
+        setMessage({
+          type: 'success',
+          text: 'Magic link sent. Check your email inbox to open your workspace.',
+        });
       } else {
-        if (loginMethod === 'magiclink') {
-          console.log(`[Supabase Auth] Attempting signInWithOtp for: ${email}`);
-          const redirectUrl = `${window.location.origin}/auth/callback`;
-          console.log(`[Supabase Auth] Redirect URL configured as: ${redirectUrl}`);
-
-          const { data, error } = await supabase.auth.signInWithOtp({
-            email,
-            options: {
-              emailRedirectTo: redirectUrl,
-            },
-          });
-
-          if (error) {
-            console.error('[Supabase Auth] signInWithOtp returned an error:', {
-              message: error.message,
-              status: error.status,
-              name: error.name,
-              errorObject: error
-            });
-            throw error;
-          }
-
-          console.log('[Supabase Auth] signInWithOtp successful:', data);
-          setMessage({ type: 'success', text: 'Magic link sent! Please check your email inbox to log in.' });
-        } else {
-          const { error } = await supabase.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          navigate('/dashboard');
-        }
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        navigate('/dashboard');
       }
-    } catch (err: any) {
-      console.error('[Supabase Auth] Caught error during authentication:', {
-        message: err.message,
-        status: err.status,
-        name: err.name,
-        code: err.code,
-        fullError: err
-      });
-
-      const errorText = err.status 
-        ? `${err.message} (Error Code / Status: ${err.status})`
-        : err.message || 'Authentication failed.';
-
+    } catch (err: unknown) {
+      const eObj = err as { message?: string; status?: number };
+      const errorText = eObj?.status
+        ? `${eObj.message ?? 'Authentication failed'} (Status ${eObj.status})`
+        : eObj?.message || 'Authentication failed.';
       setMessage({ type: 'error', text: errorText });
     } finally {
       setLoading(false);
@@ -86,91 +64,80 @@ export default function Login() {
   };
 
   return (
-    <div className="relative min-h-screen bg-slate-950 flex items-center justify-center px-4 font-sans overflow-hidden">
-      {/* Background orbs */}
-      <div className="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] bg-cyan-600/20 rounded-full blur-[120px] pointer-events-none" />
-      <div className="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-indigo-600/20 rounded-full blur-[120px] pointer-events-none" />
-
-      <motion.div
-        initial={{ opacity: 0, y: 30, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.6 }}
-        className="w-full max-w-md z-10"
-      >
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center gap-2 mb-4 group outline-none">
-            <LineChart className="w-7 h-7 text-cyan-400 group-hover:text-cyan-300 transition-colors" />
-            <span className="font-bold text-2xl tracking-wide text-white group-hover:text-slate-200 transition-colors">
-              DayZero <span className="text-cyan-400 group-hover:text-cyan-300 transition-colors">AI</span>
-            </span>
+    <div className="min-h-screen bg-[#f4f4f4] text-[#111111] flex flex-col">
+      {/* Clean top bar */}
+      <header className="w-full bg-white border-b border-black/10">
+        <div className="max-w-7xl mx-auto px-6 h-[72px] flex items-center justify-between">
+          <Link to="/" className="dz-logo text-[#111111]">
+            <span className="mark" data-mark="dots" aria-hidden="true" />
+            DayZero AI
           </Link>
-          <div className="flex justify-center">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-sm font-medium">
-              <Sparkles className="w-4 h-4" />
-              <span>AI-Powered VC Validation</span>
-            </div>
-          </div>
+          <Link to="/" className="text-sm font-medium text-[#6b6b6b] hover:text-[#111111] transition-colors">
+            Back to overview
+          </Link>
         </div>
+      </header>
 
-        {/* Glass Card */}
-        <div className="glass-card rounded-2xl p-1 relative shadow-[0_8px_60px_rgba(6,182,212,0.15)]">
-          <div className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/10 to-transparent pointer-events-none" />
+      <main className="flex-1 flex items-center justify-center px-6 py-12">
+        <div className="w-full max-w-md">
+          <div className="mb-6">
+            <p className="dz-mono text-[13px] text-[#1a4be0] font-medium mb-2">
+              Workspace access
+            </p>
+            <h1 className="text-3xl font-medium tracking-tight text-[#111111]">
+              {isSignupSuccess
+                ? 'Account created'
+                : mode === 'signin'
+                ? 'Sign in to DayZero AI'
+                : 'Create your account'}
+            </h1>
+            <p className="text-[#6b6b6b] text-sm mt-1.5">
+              Access live market signals, evidence memos, and saved startup validations.
+            </p>
+          </div>
 
-          <div className="relative bg-slate-900/60 rounded-xl p-8 backdrop-blur-2xl">
+          <div className="dz-sheet p-7 shadow-sm">
             {isSignupSuccess ? (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="text-center py-6"
-              >
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 mb-6 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
-                  <Sparkles className="w-8 h-8 animate-pulse" />
+              <div className="py-4 text-center space-y-5">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#1a4be0]/10 text-[#1a4be0]">
+                  <CheckCircle2 className="w-6 h-6" />
                 </div>
-                <h2 className="text-2xl font-bold text-white mb-3">Account Created!</h2>
-                <p className="text-slate-300 text-sm leading-relaxed mb-8">
-                  Account successfully created! Please{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signin');
-                      setIsSignupSuccess(false);
-                      setMessage(null);
-                    }}
-                    className="text-cyan-400 hover:text-cyan-300 font-semibold underline decoration-cyan-400/30 hover:decoration-cyan-300 transition-all outline-none cursor-pointer"
-                  >
-                    sign in
-                  </button>{' '}
-                  to continue.
-                </p>
-                
-                <motion.button
+                <div className="space-y-2">
+                  <h2 className="text-xl font-medium text-[#111111]">Account ready</h2>
+                  <p className="text-sm text-[#6b6b6b] leading-relaxed">
+                    Check your inbox if confirmation is enabled, or sign in directly to open the dashboard.
+                  </p>
+                </div>
+                <button
                   type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     setMode('signin');
                     setIsSignupSuccess(false);
                     setMessage(null);
                   }}
-                  className="w-full py-3.5 rounded-xl font-bold text-white bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:shadow-[0_0_30px_rgba(6,182,212,0.5)] transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer"
+                  className="dz-btn-primary w-full justify-center"
                 >
-                  <LogIn className="w-4 h-4" /> Go to Sign In
-                </motion.button>
-              </motion.div>
+                  <LogIn className="w-4 h-4 mr-2" />
+                  Go to Sign In
+                </button>
+              </div>
             ) : (
               <>
-                {/* Mode Toggle Tabs */}
-                <div className="flex rounded-xl bg-slate-800/60 p-1 mb-6 gap-1">
+                {/* Mode Toggle */}
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#f4f4f4] border border-black/10 mb-5">
                   {(['signin', 'signup'] as AuthMode[]).map((m) => (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => { setMode(m); setMessage(null); setIsSignupSuccess(false); }}
-                      className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all duration-300 flex items-center justify-center gap-2 ${
+                      onClick={() => {
+                        setMode(m);
+                        setMessage(null);
+                        setIsSignupSuccess(false);
+                      }}
+                      className={`py-2 text-sm font-medium rounded-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                         mode === m
-                          ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-white text-[#111111] shadow-xs border border-black/10'
+                          : 'text-[#6b6b6b] hover:text-[#111111]'
                       }`}
                     >
                       {m === 'signin' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
@@ -179,27 +146,33 @@ export default function Login() {
                   ))}
                 </div>
 
-                {/* Login Method Toggle (only shown for signin) */}
+                {/* Method Toggle */}
                 {mode === 'signin' && (
-                  <div className="flex rounded-lg bg-slate-800/40 p-0.5 mb-6 gap-1 border border-white/5">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#f4f4f4] mb-6">
                     <button
                       type="button"
-                      onClick={() => { setLoginMethod('magiclink'); setMessage(null); }}
-                      className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ${
+                      onClick={() => {
+                        setLoginMethod('magiclink');
+                        setMessage(null);
+                      }}
+                      className={`py-1.5 text-[13px] font-medium rounded-md transition-colors cursor-pointer ${
                         loginMethod === 'magiclink'
-                          ? 'bg-slate-700/80 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-white text-[#111111] border border-black/10'
+                          : 'text-[#6b6b6b] hover:text-[#111111]'
                       }`}
                     >
-                      Magic Link (OTP)
+                      Magic Link
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setLoginMethod('password'); setMessage(null); }}
-                      className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ${
+                      onClick={() => {
+                        setLoginMethod('password');
+                        setMessage(null);
+                      }}
+                      className={`py-1.5 text-[13px] font-medium rounded-md transition-colors cursor-pointer ${
                         loginMethod === 'password'
-                          ? 'bg-slate-700/80 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-white text-[#111111] border border-black/10'
+                          : 'text-[#6b6b6b] hover:text-[#111111]'
                       }`}
                     >
                       Password
@@ -207,121 +180,90 @@ export default function Login() {
                   </div>
                 )}
 
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`${mode}-${loginMethod}`}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 10 }}
-                    transition={{ duration: 0.2 }}
-                    className="mb-6"
-                  >
-                    <h2 className="text-xl font-bold text-white mb-1">
-                      {mode === 'signin' 
-                        ? (loginMethod === 'magiclink' ? 'Sign in with Magic Link' : 'Welcome back') 
-                        : 'Create your account'}
-                    </h2>
-                    <p className="text-slate-400 text-sm">
-                      {mode === 'signin'
-                        ? (loginMethod === 'magiclink' 
-                            ? 'Enter your email to receive a secure passwordless login link.'
-                            : 'Sign in to access your validated startup ideas.')
-                        : 'Join to start validating your startup ideas with AI.'}
-                    </p>
-                  </motion.div>
-                </AnimatePresence>
-
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  {/* Email */}
-                  <div className="relative">
-                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <div>
+                    <label htmlFor="auth-email" className="block text-sm font-medium text-[#111111] mb-1.5">
+                      Account email
+                    </label>
                     <input
                       id="auth-email"
                       type="email"
                       required
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full pl-11 pr-4 py-3 rounded-xl bg-slate-800/60 border border-white/10 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition-all"
+                      placeholder="name@gmail.com"
+                      className="dz-input w-full px-3.5 py-2.5"
                     />
                   </div>
 
-                  {/* Password */}
                   {(mode === 'signup' || (mode === 'signin' && loginMethod === 'password')) && (
-                    <div className="relative">
-                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                      <input
-                        id="auth-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required={mode === 'signup' || (mode === 'signin' && loginMethod === 'password')}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        minLength={6}
-                        className="w-full pl-11 pr-12 py-3 rounded-xl bg-slate-800/60 border border-white/10 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition-all"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
+                    <div>
+                      <label htmlFor="auth-password" className="block text-sm font-medium text-[#111111] mb-1.5">
+                        Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="auth-password"
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Minimum 6 characters"
+                          className="dz-input w-full pl-3.5 pr-11 py-2.5"
+                        />
+                        <button
+                          type="button"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b6b6b] hover:text-[#111111] p-1"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  {/* Message */}
-                  <AnimatePresence>
-                    {message && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className={`text-sm px-4 py-3 rounded-xl border font-medium ${
-                          message.type === 'error'
-                            ? 'text-red-300 bg-red-500/10 border-red-500/20 break-words'
-                            : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
-                        }`}
-                      >
-                        {message.text}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {message && (
+                    <div
+                      role="status"
+                      className={`text-sm px-3.5 py-3 rounded-lg border ${
+                        message.type === 'error'
+                          ? 'bg-red-50 border-red-200 text-red-800'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      }`}
+                    >
+                      {message.text}
+                    </div>
+                  )}
 
-                  {/* Submit Button */}
-                  <motion.button
+                  <button
                     type="submit"
                     disabled={loading}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="w-full py-3.5 rounded-xl font-bold text-white bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:shadow-[0_0_30px_rgba(6,182,212,0.5)] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
+                    className="dz-btn-primary w-full justify-center mt-2"
                   >
                     {loading ? (
-                      <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                      </svg>
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                        Processing...
+                      </>
                     ) : mode === 'signin' ? (
-                      loginMethod === 'magiclink' ? (
-                        <><LogIn className="w-4 h-4" /> Send Magic Link</>
-                      ) : (
-                        <><LogIn className="w-4 h-4" /> Sign In</>
-                      )
+                      loginMethod === 'magiclink' ? 'Send Magic Link' : 'Sign In'
                     ) : (
-                      <><UserPlus className="w-4 h-4" /> Create Account</>
+                      'Create Account'
                     )}
-                  </motion.button>
+                  </button>
                 </form>
               </>
             )}
-
-            <p className="text-center text-slate-500 text-xs mt-6">
-              By continuing, you agree to our{' '}
-              <a href="#" className="text-cyan-500 hover:underline">Terms of Service</a>.
-            </p>
           </div>
+
+          <p className="text-[13px] text-[#6b6b6b] mt-5 text-center">
+            Protected via Supabase Auth. Saved validations are isolated per account.
+          </p>
         </div>
-      </motion.div>
+      </main>
     </div>
   );
 }

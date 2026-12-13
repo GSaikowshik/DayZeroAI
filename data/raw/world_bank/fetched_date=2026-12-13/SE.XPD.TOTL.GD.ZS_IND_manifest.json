@@ -1,0 +1,12 @@
+{
+  "source_name": "World Bank Indicators API",
+  "source_url": "https://api.worldbank.org/v2/country/IND/indicator/SE.XPD.TOTL.GD.ZS",
+  "indicator": "SE.XPD.TOTL.GD.ZS",
+  "country": "IND",
+  "date_range": "2018:2026",
+  "fetched_at": "2026-12-13T19:06:31.125784+00:00",
+  "status_code": 200,
+  "content_sha256": "adb864ae174c1a72100b3f86cd469658052bb1c88158d75bceb0dbeb37d85e03",
+  "raw_file": "data/raw/world_bank/fetched_date=2026-12-13/SE.XPD.TOTL.GD.ZS_IND.json",
+  "pipeline_version": "0.1.0"
+}

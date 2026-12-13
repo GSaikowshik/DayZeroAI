@@ -1,5 +1,6 @@
-import React from 'react';
-import { ShieldCheck, Database, Calculator, ExternalLink, Info, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Database, Calculator, ExternalLink, Activity, BookOpen, RefreshCw, Globe, MessageSquare } from 'lucide-react';
+import { formatMoney } from './formatters';
 
 export interface EvidenceCitation {
   evidence_id: string;
@@ -8,6 +9,7 @@ export interface EvidenceCitation {
   year: string;
   source: string;
   url: string;
+  fetched_at?: string;
 }
 
 export interface DeterministicScenario {
@@ -17,109 +19,304 @@ export interface DeterministicScenario {
   monthly_price: number;
   currency: string;
   projected_revenue: {
-    "Year 1": number;
-    "Year 2": number;
-    "Year 3": number;
+    'Year 1': number;
+    'Year 2': number;
+    'Year 3': number;
   };
   assumptions: string[];
+}
+
+export interface LiveMarketSignals {
+  query: string;
+  fetched_at: string;
+  hacker_news: {
+    status: string;
+    total_discussions: number;
+    source_url: string;
+    recent_stories: Array<{
+      title: string;
+      url: string;
+      points: number;
+      comments: number;
+      date: string;
+    }>;
+  };
+  openalex_research: {
+    status: string;
+    total_publications: number;
+    source_url: string;
+    recent_papers: Array<{
+      title: string;
+      year: number | null;
+      citations: number;
+      url: string;
+    }>;
+  };
+  reddit?: {
+    status: string;
+    total_discussions: number;
+    source_url: string;
+    recent_posts: Array<{
+      title: string;
+      subreddit: string;
+      score: number;
+      comments: number;
+      url: string;
+      date: string;
+    }>;
+  };
 }
 
 export interface EvidencePackage {
   startup_idea: string;
   geography: string;
+  generated_at?: string;
+  storage_engine?: string;
+  idea_classification?: {
+    sector: string;
+    buyer_model: string;
+    keywords: string[];
+    search_query: string;
+  };
+  sizing_inputs?: {
+    reachable_market_size: number;
+    monthly_price: number;
+    currency: string;
+    is_user_override: boolean;
+    digital_population: number;
+    derivation_notes: string[];
+  };
+  live_market_signals?: LiveMarketSignals;
   evidence_sources: Array<{ source_name: string; url: string; license: string; coverage: string }>;
   verified_indicators: Record<string, { name: string; data: Record<string, { year: string; value: number }> }>;
   evidence_citations: EvidenceCitation[];
   deterministic_revenue_scenarios: DeterministicScenario[];
+  chart_revenue_projection?: Array<{ year: string; revenue: number }>;
 }
 
 interface EvidencePanelProps {
   evidencePackage?: EvidencePackage;
+  backendUrl: string;
+  onScenariosUpdated?: (
+    scenarios: DeterministicScenario[],
+    chartProjection: Array<{ year: string; revenue: number }>,
+    currency: string
+  ) => void;
 }
 
-export const EvidencePanel: React.FC<EvidencePanelProps> = ({ evidencePackage }) => {
-  if (!evidencePackage) {
-    return null;
+function formatIndicatorValue(cite: EvidenceCitation, geography: string): string {
+  const val = cite.value;
+  if (typeof val !== 'number') return String(val);
+  const nameLower = cite.indicator.toLowerCase();
+  if (nameLower.includes('%') || nameLower.includes('percent') || nameLower.includes('growth')) {
+    return `${val.toFixed(2)}%`;
   }
+  if (nameLower.includes('per 100')) {
+    return `${val.toFixed(1)} / 100`;
+  }
+  if (val > 10_000_000) {
+    return geography === 'IND'
+      ? `${(val / 10_000_000).toFixed(2)} Cr`
+      : `${(val / 1_000_000).toFixed(1)}M`;
+  }
+  if (nameLower.includes('us$') || nameLower.includes('per capita')) {
+    return `$${val.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  }
+  return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
 
-  const { geography, evidence_citations, deterministic_revenue_scenarios, evidence_sources } = evidencePackage;
+export const EvidencePanel: React.FC<EvidencePanelProps> = ({
+  evidencePackage,
+  backendUrl,
+  onScenariosUpdated,
+}) => {
+  const initSize =
+    evidencePackage?.sizing_inputs?.reachable_market_size ??
+    (evidencePackage?.deterministic_revenue_scenarios?.[1]?.assumed_paying_customers_y1
+      ? Math.round(evidencePackage.deterministic_revenue_scenarios[1].assumed_paying_customers_y1 / 0.015)
+      : 15000);
+  const initPrice =
+    evidencePackage?.sizing_inputs?.monthly_price ??
+    evidencePackage?.deterministic_revenue_scenarios?.[0]?.monthly_price ??
+    499;
+
+  const [scenarios, setScenarios] = useState<DeterministicScenario[]>(
+    evidencePackage?.deterministic_revenue_scenarios || []
+  );
+  const [marketSize, setMarketSize] = useState<number>(initSize);
+  const [monthlyPrice, setMonthlyPrice] = useState<number>(initPrice);
+  const [baseConvPct, setBaseConvPct] = useState<number>(
+    evidencePackage?.deterministic_revenue_scenarios?.[1]?.conversion_rate_percent ?? 1.5
+  );
+  const [recalculating, setRecalculating] = useState(false);
+
+  const defaultSlug = (evidencePackage?.idea_classification?.keywords?.[0] || 'dayzero')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '');
+  const [brandSlug, setBrandSlug] = useState<string>(defaultSlug || 'dayzero');
+  const [showHandleChecker, setShowHandleChecker] = useState(false);
+  const [handleResults, setHandleResults] = useState<{
+    slug: string;
+    checks: Array<{ target: string; kind: string; status: string; detail: string }>;
+  } | null>(null);
+  const [checkingHandles, setCheckingHandles] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [handleError, setHandleError] = useState<string | null>(null);
+
+  if (!evidencePackage) return null;
+
+  const {
+    geography,
+    evidence_citations,
+    evidence_sources,
+    live_market_signals,
+    idea_classification,
+    sizing_inputs,
+    generated_at,
+  } = evidencePackage;
+
+  const currency = sizing_inputs?.currency || scenarios[0]?.currency || (geography === 'IND' ? 'INR' : 'USD');
+
+  const handleRecalculate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!Number.isFinite(marketSize) || marketSize <= 0 || !Number.isFinite(monthlyPrice) || monthlyPrice <= 0) {
+      setSimError('Enter positive numbers for accounts and monthly price.');
+      return;
+    }
+    setRecalculating(true);
+    setSimError(null);
+    try {
+      const safeConv = Number.isFinite(baseConvPct) && baseConvPct > 0 ? baseConvPct : 1.5;
+      const baseRate = Math.max(0.001, Math.min(0.5, safeConv / 100));
+      const lowRate = Math.max(0.0005, baseRate / 3);
+      const highRate = Math.min(0.8, baseRate * 2);
+      const resp = await fetch(`${backendUrl}/recalculate-scenarios`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reachable_market_size: Math.round(marketSize),
+          monthly_price: Number(monthlyPrice),
+          currency,
+          low_conv: lowRate,
+          base_conv: baseRate,
+          high_conv: highRate,
+        }),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => null);
+        throw new Error(err?.detail || 'Recalculation failed.');
+      }
+      const data = await resp.json();
+      setScenarios(data.scenarios || []);
+      if (onScenariosUpdated) {
+        onScenariosUpdated(data.scenarios || [], data.chart_revenue_projection || [], currency);
+      }
+    } catch (err: unknown) {
+      const eObj = err as { message?: string };
+      setSimError(eObj?.message || 'Unable to recalculate scenarios.');
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
+  const handleCheckHandles = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!brandSlug.trim()) return;
+    setCheckingHandles(true);
+    setHandleError(null);
+    try {
+      const resp = await fetch(`${backendUrl}/check-handles`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: brandSlug.trim() }),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => null);
+        throw new Error(err?.detail || 'Domain check failed.');
+      }
+      const data = await resp.json();
+      setHandleResults({ slug: data.slug, checks: data.checks || [] });
+    } catch (err: unknown) {
+      const eObj = err as { message?: string };
+      setHandleError(eObj?.message || 'Unable to check domain availability right now.');
+    } finally {
+      setCheckingHandles(false);
+    }
+  };
+
+  const hasHN =
+    Boolean(live_market_signals?.hacker_news?.status === 'live' &&
+      live_market_signals.hacker_news.recent_stories?.length > 0);
+  const hasOA =
+    Boolean(live_market_signals?.openalex_research?.status === 'live' &&
+      live_market_signals.openalex_research.recent_papers?.length > 0);
+  const hasReddit =
+    Boolean(live_market_signals?.reddit?.status === 'live' &&
+      live_market_signals.reddit.recent_posts?.length > 0);
+  const liveFeedCount = (hasHN ? 1 : 0) + (hasOA ? 1 : 0) + (hasReddit ? 1 : 0);
+  const liveGridCols =
+    liveFeedCount >= 3 ? 'lg:grid-cols-3' : liveFeedCount === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-1';
 
   return (
-    <div className="space-y-8 mt-10">
-      {/* Evidence & Provenance Header */}
-      <div className="glass-card p-6 md:p-8 rounded-3xl border-t-cyan-500/50 shadow-xl bg-slate-900/80">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
-              <ShieldCheck className="w-6 h-6" />
+    <div className="space-y-6">
+      {/* 1. Relevant Market Data & Calculator */}
+      <section className="dz-sheet p-6 md:p-8 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-black/10">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="dz-mono text-[13px] font-medium text-[#1a4be0]">
+                RELEVANT MARKET DATA · {geography}
+              </span>
+              {idea_classification && (
+                <span className="dz-mono text-[12px] px-2 py-0.5 rounded bg-[#f4f4f4] text-[#111111] border border-black/10">
+                  {idea_classification.sector.replace('_', ' ')} · {idea_classification.buyer_model}
+                </span>
+              )}
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-white tracking-wide">
-                Evidence Provenance & Verification Layer
-              </h3>
-              <p className="text-sm text-slate-400">
-                Grounding Region: <span className="text-cyan-300 font-semibold">{geography === 'IND' ? '🇮🇳 India' : geography}</span> • Verified Public Data Lake
-              </p>
+            <h3 className="text-xl font-medium text-[#111111]">
+              Key indicators &amp; revenue estimates
+            </h3>
+          </div>
+          {generated_at && (
+            <div className="dz-mono text-[12px] text-[#6b6b6b]">
+              Updated {new Date(generated_at).toLocaleDateString()}
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <CheckCircle2 className="w-3.5 h-3.5" /> 100% Deterministic Grounding
-            </span>
-          </div>
+          )}
         </div>
 
-        {/* Evidence Classification Badges Legend */}
-        <div className="mt-6 pt-2">
-          <h4 className="text-xs uppercase font-bold text-slate-400 tracking-wider mb-3 flex items-center gap-2">
-            <Info className="w-4 h-4 text-cyan-400" /> Evidence Classification Standard
-          </h4>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-emerald-200">
-              <span className="font-bold block text-emerald-400 mb-1">[Observed Evidence]</span>
-              Verified data from official APIs/census without model extrapolation.
-            </div>
-            <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-cyan-200">
-              <span className="font-bold block text-cyan-400 mb-1">[Calculated Metric]</span>
-              Deterministic arithmetic executed in Python code.
-            </div>
-            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-200">
-              <span className="font-bold block text-amber-400 mb-1">[Assumption]</span>
-              Explicit pricing, conversion, or target audience inputs.
-            </div>
-            <div className="p-3 rounded-xl bg-purple-950/30 border border-purple-500/30 text-purple-200">
-              <span className="font-bold block text-purple-400 mb-1">[AI Interpretation]</span>
-              Strategic insights and qualitative synthesis by Gemini.
-            </div>
-          </div>
-        </div>
-
-        {/* Verified Public Indicators Cards */}
+        {/* World Bank Relevant Indicators (max 4 curated for this idea) */}
         {evidence_citations && evidence_citations.length > 0 && (
-          <div className="mt-8">
-            <h4 className="text-sm font-bold text-slate-200 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Database className="w-4 h-4 text-cyan-400" /> Grounded Macro Indicators ({geography})
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <Database className="w-4 h-4 text-[#1a4be0]" />
+              <h4 className="text-sm font-medium text-[#111111]">
+                Relevant market indicators ({geography})
+              </h4>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {evidence_citations.map((cite) => (
-                <div key={cite.evidence_id} className="p-4 rounded-2xl bg-slate-950/60 border border-white/10 hover:border-cyan-500/40 transition-colors">
-                  <div className="text-xs text-slate-400 mb-1 truncate" title={cite.indicator}>
-                    {cite.indicator}
+                <div
+                  key={cite.evidence_id}
+                  className="p-4 rounded-lg bg-white border border-black/12 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-[13px] text-[#6b6b6b] leading-snug mb-1.5" title={cite.indicator}>
+                      {cite.indicator}
+                    </div>
+                    <div className="dz-mono text-2xl font-medium text-[#111111] tracking-tight">
+                      {formatIndicatorValue(cite, geography)}
+                    </div>
                   </div>
-                  <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-200 mb-2">
-                    {typeof cite.value === 'number'
-                      ? (cite.value > 1000000 ? `${(cite.value / 10000000).toFixed(2)} Cr` : cite.value.toLocaleString())
-                      : cite.value}
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-white/5">
-                    <span>Year: {cite.year}</span>
+                  <div className="flex items-center justify-between pt-2.5 border-t border-black/8 text-[12px] text-[#6b6b6b]">
+                    <span className="dz-mono">Obs: {cite.year}</span>
                     <a
                       href={cite.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-medium"
+                      className="text-[#1a4be0] hover:underline inline-flex items-center gap-1 font-medium"
                     >
-                      {cite.source.split(' ')[0]} <ExternalLink className="w-3 h-3" />
+                      {cite.source.replace('World Bank Indicators API ', '')}
+                      <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
                 </div>
@@ -128,74 +325,363 @@ export const EvidencePanel: React.FC<EvidencePanelProps> = ({ evidencePackage })
           </div>
         )}
 
-        {/* Deterministic Revenue Scenarios Table */}
-        {deterministic_revenue_scenarios && deterministic_revenue_scenarios.length > 0 && (
-          <div className="mt-8">
-            <h4 className="text-sm font-bold text-slate-200 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-cyan-400" /> Deterministic Revenue Scenarios (Python Calculation)
-            </h4>
-            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/60">
-              <table className="w-full text-left text-sm text-slate-300">
-                <thead className="bg-slate-900/80 text-xs uppercase font-bold text-slate-400 border-b border-white/10">
+        {/* Only show live feeds that actually returned matching discussions or research */}
+        {liveFeedCount > 0 && live_market_signals && (
+          <div className={`grid grid-cols-1 ${liveGridCols} gap-5 pt-1`}>
+            {hasHN && (
+              <div className="p-5 rounded-lg bg-[#f4f4f4] border border-black/10 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-[#1a4be0]" />
+                      <h4 className="text-sm font-medium text-[#111111]">Related Hacker News threads</h4>
+                    </div>
+                    <span className="dz-mono text-[12px] text-[#1a4be0]">
+                      {live_market_signals.hacker_news.total_discussions.toLocaleString()} matches
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-black/8 bg-white rounded-md border border-black/10">
+                    {live_market_signals.hacker_news.recent_stories.map((story, idx) => (
+                      <li key={idx} className="p-3 flex items-start justify-between gap-3">
+                        <a
+                          href={story.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[13px] font-medium text-[#111111] hover:text-[#1a4be0] leading-snug line-clamp-2"
+                        >
+                          {story.title}
+                        </a>
+                        <span className="dz-mono text-[12px] text-[#6b6b6b] shrink-0">
+                          {story.points}p · {story.date}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {live_market_signals.hacker_news.source_url && (
+                  <a
+                    href={live_market_signals.hacker_news.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[12px] text-[#1a4be0] hover:underline inline-flex items-center gap-1"
+                  >
+                    See more on Hacker News <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            )}
+
+            {hasOA && (
+              <div className="p-5 rounded-lg bg-[#f4f4f4] border border-black/10 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#1a4be0]" />
+                      <h4 className="text-sm font-medium text-[#111111]">Related research papers</h4>
+                    </div>
+                    <span className="dz-mono text-[12px] text-[#1a4be0]">
+                      {live_market_signals.openalex_research.total_publications.toLocaleString()} works
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-black/8 bg-white rounded-md border border-black/10">
+                    {live_market_signals.openalex_research.recent_papers.map((paper, idx) => (
+                      <li key={idx} className="p-3 flex items-start justify-between gap-3">
+                        <a
+                          href={paper.url || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[13px] font-medium text-[#111111] hover:text-[#1a4be0] leading-snug line-clamp-2"
+                        >
+                          {paper.title}
+                        </a>
+                        <span className="dz-mono text-[12px] text-[#6b6b6b] shrink-0">
+                          {paper.year ?? '—'} · {paper.citations} cit
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {live_market_signals.openalex_research.source_url && (
+                  <a
+                    href={live_market_signals.openalex_research.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[12px] text-[#1a4be0] hover:underline inline-flex items-center gap-1"
+                  >
+                    See research index <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            )}
+
+            {hasReddit && live_market_signals.reddit && (
+              <div className="p-5 rounded-lg bg-[#f4f4f4] border border-black/10 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-[#1a4be0]" />
+                      <h4 className="text-sm font-medium text-[#111111]">Related Reddit threads</h4>
+                    </div>
+                    <span className="dz-mono text-[12px] text-[#1a4be0]">
+                      {live_market_signals.reddit.total_discussions} matched
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-black/8 bg-white rounded-md border border-black/10">
+                    {live_market_signals.reddit.recent_posts.map((post, idx) => (
+                      <li key={idx} className="p-3 flex items-start justify-between gap-3">
+                        <a
+                          href={post.url || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[13px] font-medium text-[#111111] hover:text-[#1a4be0] leading-snug line-clamp-2"
+                        >
+                          {post.title}
+                        </a>
+                        <span className="dz-mono text-[11px] text-[#6b6b6b] shrink-0">
+                          {post.subreddit} · {post.score}p
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {live_market_signals.reddit.source_url && (
+                  <a
+                    href={live_market_signals.reddit.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[12px] text-[#1a4be0] hover:underline inline-flex items-center gap-1"
+                  >
+                    See Reddit threads <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Interactive Python Revenue Scenarios */}
+        {scenarios.length > 0 && (
+          <div className="pt-2 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Calculator className="w-4 h-4 text-[#1a4be0]" />
+                <h4 className="text-sm font-medium text-[#111111]">
+                  Interactive revenue scenarios (Editable calculator)
+                </h4>
+              </div>
+              <span className="dz-mono text-[12px] text-[#6b6b6b]">
+                Currency: {currency} · Stress-test assumptions below
+              </span>
+            </div>
+
+            {sizing_inputs?.derivation_notes && sizing_inputs.derivation_notes.length > 0 && (
+              <div className="p-4 rounded-lg bg-[#f4f4f4] border border-black/10 text-[13px] text-[#444444] space-y-1">
+                <div className="dz-mono text-[12px] font-medium text-[#111111] mb-1">
+                  Baseline derivation from collected World Bank observations:
+                </div>
+                {sizing_inputs.derivation_notes.map((note, idx) => (
+                  <div key={idx}>&bull; {note}</div>
+                ))}
+              </div>
+            )}
+
+            {/* Live Assumption Adjuster Form */}
+            <form
+              onSubmit={handleRecalculate}
+              className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-lg bg-[#f4f4f4] border border-black/10 items-end"
+            >
+              <div>
+                <label htmlFor="sim-market" className="block text-[13px] font-medium text-[#111111] mb-1">
+                  Reachable accounts
+                </label>
+                <input
+                  id="sim-market"
+                  type="number"
+                  min={100}
+                  step={100}
+                  value={marketSize}
+                  onChange={(e) => setMarketSize(Number(e.target.value))}
+                  className="dz-input dz-mono w-full px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="sim-price" className="block text-[13px] font-medium text-[#111111] mb-1">
+                  Monthly price ({currency})
+                </label>
+                <input
+                  id="sim-price"
+                  type="number"
+                  min={1}
+                  step={10}
+                  value={monthlyPrice}
+                  onChange={(e) => setMonthlyPrice(Number(e.target.value))}
+                  className="dz-input dz-mono w-full px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="sim-conv" className="block text-[13px] font-medium text-[#111111] mb-1">
+                  Base conversion (%)
+                </label>
+                <input
+                  id="sim-conv"
+                  type="number"
+                  min={0.1}
+                  max={50}
+                  step={0.1}
+                  value={baseConvPct}
+                  onChange={(e) => setBaseConvPct(Number(e.target.value))}
+                  className="dz-input dz-mono w-full px-3 py-2 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={recalculating}
+                className="dz-btn-primary w-full justify-center text-sm"
+              >
+                <RefreshCw className={`w-4 h-4 mr-1.5 ${recalculating ? 'animate-spin' : ''}`} />
+                {recalculating ? 'Updating...' : 'Recalculate'}
+              </button>
+            </form>
+            {simError && <p className="text-xs text-red-700">{simError}</p>}
+
+            {/* Scenario Table */}
+            <div className="overflow-x-auto rounded-lg border border-black/12 bg-white">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[#f4f4f4] text-[12px] font-medium text-[#6b6b6b] border-b border-black/10">
                   <tr>
-                    <th className="px-5 py-4">Scenario Tier</th>
-                    <th className="px-5 py-4">Assumed Conv. Rate</th>
-                    <th className="px-5 py-4">Year 1 Paying Customers</th>
-                    <th className="px-5 py-4">Year 1 Revenue</th>
-                    <th className="px-5 py-4">Year 2 Revenue</th>
-                    <th className="px-5 py-4">Year 3 Revenue</th>
+                    <th className="px-4 py-3">Scenario tier</th>
+                    <th className="px-4 py-3">Conv. rate</th>
+                    <th className="px-4 py-3">Y1 customers</th>
+                    <th className="px-4 py-3">Year 1 revenue</th>
+                    <th className="px-4 py-3">Year 2 revenue</th>
+                    <th className="px-4 py-3">Year 3 revenue</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
-                  {deterministic_revenue_scenarios.map((sc, idx) => (
-                    <tr key={idx} className="hover:bg-white/5 transition-colors">
-                      <td className="px-5 py-4 font-semibold text-white flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full ${idx === 0 ? 'bg-amber-400' : idx === 1 ? 'bg-cyan-400' : 'bg-emerald-400'}`} />
+                <tbody className="divide-y divide-black/8">
+                  {scenarios.map((sc, idx) => (
+                    <tr key={idx} className={idx === 1 ? 'bg-[#1a4be0]/[0.03]' : ''}>
+                      <td className="px-4 py-3 font-medium text-[#111111]">
                         {sc.tier}
                       </td>
-                      <td className="px-5 py-4">{sc.conversion_rate_percent}%</td>
-                      <td className="px-5 py-4 font-mono">{sc.assumed_paying_customers_y1.toLocaleString()}</td>
-                      <td className="px-5 py-4 font-bold text-cyan-300">
-                        {sc.currency} {sc.projected_revenue['Year 1'].toLocaleString()}
+                      <td className="px-4 py-3 dz-mono text-[#6b6b6b]">{sc.conversion_rate_percent}%</td>
+                      <td className="px-4 py-3 dz-mono text-[#111111]">
+                        {sc.assumed_paying_customers_y1.toLocaleString()}
                       </td>
-                      <td className="px-5 py-4 text-slate-300">
-                        {sc.currency} {sc.projected_revenue['Year 2'].toLocaleString()}
+                      <td className="px-4 py-3 dz-mono font-medium text-[#1a4be0]">
+                        {formatMoney(sc.projected_revenue['Year 1'], sc.currency)}
                       </td>
-                      <td className="px-5 py-4 text-slate-300">
-                        {sc.currency} {sc.projected_revenue['Year 3'].toLocaleString()}
+                      <td className="px-4 py-3 dz-mono text-[#111111]">
+                        {formatMoney(sc.projected_revenue['Year 2'], sc.currency)}
+                      </td>
+                      <td className="px-4 py-3 dz-mono text-[#111111]">
+                        {formatMoney(sc.projected_revenue['Year 3'], sc.currency)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-400 mt-3 italic">
-              * Calculations are mathematically computed from stated assumptions (500-3,000 paying users at {deterministic_revenue_scenarios[0]?.currency} {deterministic_revenue_scenarios[0]?.monthly_price}/mo). Not guaranteed sales forecasts.
+            <p className="text-[12px] text-[#6b6b6b]">
+              Excludes payment gateway fees, taxes, and customer churn. Mathematical calculation from stated inputs, not guaranteed sales.
             </p>
           </div>
         )}
 
-        {/* Data Provenance Footer */}
+        {/* Optional Domain & GitHub Handle Checker */}
+        <div className="pt-2 border-t border-black/10">
+          {!showHandleChecker ? (
+            <button
+              type="button"
+              onClick={() => setShowHandleChecker(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1a4be0] hover:underline cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              Check domain (.com / .ai / .in / .io) &amp; GitHub name availability
+            </button>
+          ) : (
+            <div className="p-4 rounded-lg bg-[#f4f4f4] border border-black/10 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#1a4be0]" />
+                  <h4 className="text-sm font-medium text-[#111111]">
+                    Domain &amp; GitHub name check
+                  </h4>
+                </div>
+                <form onSubmit={handleCheckHandles} className="flex items-center gap-2 w-full sm:w-auto">
+                  <input
+                    type="text"
+                    value={brandSlug}
+                    onChange={(e) => setBrandSlug(e.target.value)}
+                    placeholder="product-name"
+                    aria-label="Brand or product slug"
+                    className="dz-input dz-mono px-3 py-1.5 text-sm w-full sm:w-44"
+                  />
+                  <button
+                    type="submit"
+                    disabled={checkingHandles || !brandSlug.trim()}
+                    className="dz-btn-primary h-9 px-4 text-sm shrink-0"
+                  >
+                    {checkingHandles ? 'Checking...' : 'Check'}
+                  </button>
+                </form>
+              </div>
+
+              {handleError && <p className="text-xs text-red-700">{handleError}</p>}
+
+              {handleResults && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                  {handleResults.checks.map((chk) => (
+                    <div
+                      key={chk.target}
+                      className="p-3 rounded-md bg-white border border-black/10 flex flex-col justify-between gap-1"
+                    >
+                      <div className="dz-mono text-xs font-medium text-[#111111] truncate">
+                        {chk.target}
+                      </div>
+                      <span
+                        className={`dz-mono text-[11px] font-medium ${
+                          chk.status === 'available'
+                            ? 'text-[#1a4be0]'
+                            : chk.status === 'taken'
+                            ? 'text-[#6b6b6b]'
+                            : 'text-amber-700'
+                        }`}
+                      >
+                        {chk.status === 'available'
+                          ? 'Available'
+                          : chk.status === 'taken'
+                          ? 'Taken'
+                          : 'Verify'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Provenance Footer */}
         {evidence_sources && evidence_sources.length > 0 && (
-          <div className="mt-6 pt-4 border-t border-white/5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-300">Primary Evidence Sources:</span>
+          <div className="pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-4 text-[12px] text-[#6b6b6b]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-medium text-[#111111]">Sources:</span>
               {evidence_sources.map((s, idx) => (
                 <a
                   key={idx}
                   href={s.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-cyan-400 hover:underline flex items-center gap-1"
+                  className="text-[#1a4be0] hover:underline inline-flex items-center gap-1"
                 >
                   {s.source_name} ({s.coverage}) <ExternalLink className="w-3 h-3" />
                 </a>
               ))}
             </div>
-            <div>License: CC-BY 4.0 Public Market Data</div>
+            <span className="dz-mono">Verified Sources + Clear Math</span>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };
