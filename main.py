@@ -273,38 +273,52 @@ class GTMAnalysis(BaseModel):
     critic_panel: Optional[List[CriticVerdict]] = None
     moat_analysis: Optional[MoatAnalysis] = None
     graveyard_matches: Optional[List[Dict[str, Any]]] = None
+    saved_to_db: Optional[bool] = None
+    saved_idea_id: Optional[Any] = None
 
 async def _verify_user_token(authorization: str) -> str:
     """Verify a Supabase JWT via persistent pooled HTTP client and 60s hashed token cache."""
     global _AUTH_HTTP_CLIENT
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Invalid authorization header.")
-    token = authorization.replace("Bearer ", "")
+    token = authorization.replace("Bearer ", "").strip()
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     now_mono = time.monotonic()
     cached = _TOKEN_CACHE.get(token_hash)
     if cached and now_mono < cached[0]:
         return cached[1]
-    try:
-        if _AUTH_HTTP_CLIENT is None:
-            _AUTH_HTTP_CLIENT = httpx.AsyncClient(timeout=4.0)
-        resp = await _AUTH_HTTP_CLIENT.get(
-            f"{SUPABASE_URL}/auth/v1/user",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "apikey": SUPABASE_KEY or "",
-            },
-        )
-        if resp.status_code != 200:
-            raise HTTPException(status_code=401, detail="Invalid or expired token.")
-        user_data = resp.json()
-        user_id = user_data["id"]
-        _TOKEN_CACHE[token_hash] = (now_mono + _TOKEN_TTL_SECONDS, user_id)
-        return user_id
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Token verification failed: {e}")
+    apikey = SUPABASE_KEY or SUPABASE_SERVICE_KEY or ""
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            if _AUTH_HTTP_CLIENT is None or _AUTH_HTTP_CLIENT.is_closed:
+                _AUTH_HTTP_CLIENT = httpx.AsyncClient(timeout=4.0)
+            resp = await _AUTH_HTTP_CLIENT.get(
+                f"{SUPABASE_URL}/auth/v1/user",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "apikey": apikey,
+                },
+            )
+            if resp.status_code != 200:
+                raise HTTPException(status_code=401, detail="Invalid or expired token.")
+            user_data = resp.json()
+            user_id = user_data["id"]
+            _TOKEN_CACHE[token_hash] = (now_mono + _TOKEN_TTL_SECONDS, user_id)
+            return user_id
+        except HTTPException:
+            raise
+        except Exception as e:
+            last_exc = e
+            if _AUTH_HTTP_CLIENT is not None and not _AUTH_HTTP_CLIENT.is_closed:
+                try:
+                    await _AUTH_HTTP_CLIENT.aclose()
+                except Exception:
+                    pass
+            _AUTH_HTTP_CLIENT = None
+            if attempt == 0:
+                continue
+    raise HTTPException(status_code=401, detail=f"Token verification failed: {last_exc}")
 
 
 @app.get("/history")
@@ -350,7 +364,7 @@ async def get_ideas(authorization: str = Header(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/ideas/{idea_id}")
-async def get_idea(idea_id: int, authorization: str = Header(...)):
+async def get_idea(idea_id: str, authorization: str = Header(...)):
     """Fetch a specific saved analysis by ID for the authenticated user."""
     if not supabase:
         raise HTTPException(status_code=503, detail="Database not configured.")
@@ -902,20 +916,30 @@ async def validate_idea(request: IdeaRequest, background_tasks: BackgroundTasks,
         )
 
         # Save analysis to Supabase if configured and user is identified (JWT already verified above)
+        saved_to_db = False
+        saved_idea_id = None
         if supabase and extracted_user_id:
             try:
-                await asyncio.to_thread(
+                raw_score = analysis_data.get("chart_data", {}).get("viability_score", 50)
+                score_int = max(0, min(100, int(round(float(raw_score if raw_score is not None else 50)))))
+                insert_resp = await asyncio.to_thread(
                     lambda: supabase.table("startup_ideas").insert({
                         "original_idea": request.startup_idea,
-                        "viability_score": analysis_data.get("chart_data", {}).get("viability_score", 50),
+                        "viability_score": score_int,
                         "analysis_json": analysis_data,
                         "user_id": extracted_user_id,
                     }).execute()
                 )
-                print(f"[/validate-idea] Successfully persisted analysis to database for user {extracted_user_id}")
+                saved_rows = getattr(insert_resp, "data", None) or []
+                saved_to_db = True
+                if saved_rows:
+                    saved_idea_id = saved_rows[0].get("id")
+                print(f"[/validate-idea] Successfully persisted analysis to database for user {extracted_user_id}", flush=True)
             except Exception as db_err:
-                print(f"[/validate-idea] Warning: failed to save analysis to DB: {db_err}")
+                print(f"[/validate-idea] Warning: failed to save analysis to DB: {db_err}", flush=True)
 
+        analysis_data["saved_to_db"] = saved_to_db
+        analysis_data["saved_idea_id"] = saved_idea_id
         return analysis_data
 
     except Exception as e:

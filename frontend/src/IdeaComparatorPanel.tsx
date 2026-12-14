@@ -4,7 +4,7 @@ import { formatMoney } from './formatters';
 import type { ExportableAnalysis } from './exportUtils';
 
 export interface ComparatorHistoryItem {
-  id: number;
+  id: string | number;
   original_idea: string;
   viability_score: number;
   created_at: string;
@@ -22,14 +22,14 @@ export const IdeaComparatorPanel: React.FC<IdeaComparatorPanelProps> = ({
   onSelectIdea,
   onClose,
 }) => {
-  const [selectedIds, setSelectedIds] = useState<number[]>(() =>
+  const [selectedIds, setSelectedIds] = useState<Array<string | number>>(() =>
     historyItems.slice(0, Math.min(3, historyItems.length)).map((h) => h.id)
   );
   const [wViability, setWViability] = useState(40);
   const [wMonetization, setWMonetization] = useState(35);
   const [wMoat, setWMoat] = useState(25);
 
-  const toggleSelect = (id: number) => {
+  const toggleSelect = (id: string | number) => {
     setSelectedIds((prev) => {
       if (prev.includes(id)) {
         return prev.length > 1 ? prev.filter((x) => x !== id) : prev;

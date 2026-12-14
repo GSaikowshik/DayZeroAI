@@ -91,6 +91,8 @@ interface GTMAnalysis {
   critic_panel?: CriticVerdict[];
   moat_analysis?: MoatAnalysis;
   graveyard_matches?: GraveyardMatch[];
+  saved_to_db?: boolean;
+  saved_idea_id?: string | number | null;
 }
 
 interface ProblemFeedItem {
@@ -103,7 +105,7 @@ interface ProblemFeedItem {
 }
 
 interface SavedHistoryRow {
-  id: number;
+  id: string | number;
   original_idea: string;
   viability_score: number;
   created_at: string;
@@ -594,7 +596,7 @@ function App() {
   const navigate = useNavigate();
 
   const [analysis, setAnalysis] = useState<GTMAnalysis | null>(null);
-  const [selectedIdeaId, setSelectedIdeaId] = useState<number | null>(null);
+  const [selectedIdeaId, setSelectedIdeaId] = useState<string | number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -618,7 +620,7 @@ function App() {
   }, [BACKEND_URL, session]);
 
   const fetchHistory = useCallback(
-    async (token: string) => {
+    async (token: string, userId?: string) => {
       setHistoryLoading(true);
       try {
         const res = await fetch(`${BACKEND_URL}/history`, {
@@ -626,10 +628,33 @@ function App() {
         });
         if (res.ok) {
           const data = await res.json();
-          setHistoryItems(data.history || []);
+          if (Array.isArray(data.history)) {
+            setHistoryItems(data.history);
+            return;
+          }
         }
+        // Fallback: read directly from Supabase via RLS if backend /history fails
+        let q = supabase
+          .from('startup_ideas')
+          .select('id, original_idea, viability_score, analysis_json, created_at')
+          .order('created_at', { ascending: false })
+          .limit(50);
+        if (userId) q = q.eq('user_id', userId);
+        const { data: rows } = await q;
+        if (rows) setHistoryItems(rows as SavedHistoryRow[]);
       } catch {
-        // Non-blocking
+        try {
+          let q = supabase
+            .from('startup_ideas')
+            .select('id, original_idea, viability_score, analysis_json, created_at')
+            .order('created_at', { ascending: false })
+            .limit(50);
+          if (userId) q = q.eq('user_id', userId);
+          const { data: rows } = await q;
+          if (rows) setHistoryItems(rows as SavedHistoryRow[]);
+        } catch {
+          // Non-blocking
+        }
       } finally {
         setHistoryLoading(false);
       }
@@ -642,7 +667,7 @@ function App() {
       setSession(s);
       setAuthLoading(false);
       if (s?.access_token) {
-        fetchHistory(s.access_token);
+        fetchHistory(s.access_token, s.user?.id);
       }
     });
 
@@ -651,7 +676,7 @@ function App() {
     } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
       if (s?.access_token) {
-        fetchHistory(s.access_token);
+        fetchHistory(s.access_token, s.user?.id);
       }
     });
     return () => subscription.unsubscribe();
@@ -706,8 +731,12 @@ function App() {
     setAnalysis(null);
 
     try {
+      // Refresh session if needed so JWT is never stale before backend call
+      const { data: freshSessionData } = await supabase.auth.getSession();
+      const activeSession = freshSessionData.session ?? session;
+
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+      if (activeSession?.access_token) headers['Authorization'] = `Bearer ${activeSession.access_token}`;
 
       const parsedSize = customMarketSize ? parseInt(customMarketSize, 10) : undefined;
       const parsedPrice = customMonthlyPrice ? parseFloat(customMonthlyPrice) : undefined;
@@ -715,7 +744,7 @@ function App() {
       const payload = {
         startup_idea: originalIdea,
         geography,
-        user_id: session?.user?.id ?? null,
+        user_id: activeSession?.user?.id ?? null,
         assumed_market_size: parsedSize && parsedSize > 0 ? parsedSize : undefined,
         assumed_monthly_price: parsedPrice && parsedPrice > 0 ? parsedPrice : undefined,
         questions: generatedQuestions ?? undefined,
@@ -736,13 +765,37 @@ function App() {
       }
 
       const data: GTMAnalysis = await response.json();
-      setSelectedIdeaId(null);
+      setSelectedIdeaId(data.saved_idea_id ?? null);
       setAnalysis(data);
       setGeneratedQuestions(null);
       setUserAnswers([]);
 
-      if (session?.access_token) {
-        fetchHistory(session.access_token);
+      // Guarantee persistence: if backend did not save to DB (e.g. token race or missing server key),
+      // save directly through the authenticated Supabase user session (RLS policy: Users can insert own ideas).
+      if (activeSession?.user?.id && data.saved_to_db !== true) {
+        const scoreInt = Math.max(0, Math.min(100, Math.round(Number(data.chart_data?.viability_score ?? 50))));
+        const { data: insertedRow, error: insertErr } = await supabase
+          .from('startup_ideas')
+          .insert({
+            original_idea: originalIdea,
+            viability_score: scoreInt,
+            analysis_json: data,
+            user_id: activeSession.user.id,
+          })
+          .select('id, original_idea, viability_score, analysis_json, created_at')
+          .single();
+
+        if (insertErr) {
+          setError(`Report generated, but saving to history failed: ${insertErr.message}`);
+        } else if (insertedRow) {
+          const savedRow = insertedRow as SavedHistoryRow;
+          setSelectedIdeaId(savedRow.id);
+          setHistoryItems((prev) => [savedRow, ...prev.filter((item) => item.id !== savedRow.id)]);
+        }
+      }
+
+      if (activeSession?.access_token) {
+        await fetchHistory(activeSession.access_token, activeSession.user?.id);
       }
     } catch (err: unknown) {
       const eObj = err as { message?: string };
