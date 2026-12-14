@@ -10,8 +10,10 @@ def get_gemini_models() -> Tuple[str, ...]:
     override = (os.environ.get("GEMINI_MODEL") or "").strip()
     defaults = (
         "gemini-3.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-4-hydrogen",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
     )
     if override and override not in defaults:
         return (override, *defaults)

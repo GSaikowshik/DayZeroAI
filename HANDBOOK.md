@@ -12,7 +12,7 @@ Core engineering principle: **AI explains evidence; Python and live public APIs 
 | File | Responsibility |
 | :--- | :--- |
 | `main.py` | FastAPI orchestrator, GZip compression (`GZipMiddleware`), CORS, pooled Supabase JWT auth with 60s hashed token cache (`_verify_user_token`), non-blocking `asyncio.to_thread` AI/DB calls, singleton `genai.Client` (`12s` timeout), `_compact_ai_evidence` (~43% smaller prompts), `sanitize_memo_markdown`, `lifespan` startup cache pre-warming, and REST API routes. |
-| `pipeline/analytics/llm_config.py` | Centralized low-latency Gemini fallback chain (`gemini-3.5-flash-lite` → `gemini-3.5-flash` with `thinking_budget=0` → `gemini-4-hydrogen`, plus optional `GEMINI_MODEL` override). |
+| `pipeline/analytics/llm_config.py` | Centralized low-latency Gemini fallback chain (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-2.5-flash` → `gemini-3-flash-preview` → `gemini-3.1-flash-lite-preview`, plus optional `GEMINI_MODEL` override). |
 | `pipeline/run_pipeline.py` | Batch ETL runner fetching World Bank macro indicators into Bronze raw JSON + SHA-256 manifests, Silver Parquet lake, Quality Report, and idempotent Supabase upsert. |
 | `pipeline/ingestion/world_bank.py` | World Bank Indicators API v2 ingestion adapter with raw JSON preservation and freshness checks. |
 | `pipeline/ingestion/live_market.py` | Startup sector & SMB vs. Enterprise buyer-model classifier, concurrent World Bank sector fetch, `select_relevant_indicators` (top 4 relevant metrics per thesis), sector-anchored live Hacker News Algolia + post-2018 OpenAlex (`filter=publication_year:>2018`, word-boundary relevance matching) + Reddit scanner (`5-min` TTL cache), and RDAP/DNS/GitHub handle checker. |

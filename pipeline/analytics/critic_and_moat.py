@@ -139,12 +139,12 @@ def build_deterministic_critic_and_moat(
             "persona": "VC Analyst",
             "role_focus": "Scalability & Venture Return",
             "stance": vc_stance,
-            "headline": f"Base Python model projects {currency} {y1_rev:,} Year 1 gross revenue across {y1_cust:,} paying accounts.",
+            "headline": f"Base revenue model projects {currency} {y1_rev:,} Year 1 gross revenue across {y1_cust:,} paying accounts.",
             "top_objection": (
                 f"At {currency} {monthly_price:,.0f}/mo across {reachable:,} calibrated {buyer_model} accounts, "
                 "CAC payback tightens quickly unless expansion ACV or multi-seat pricing increases in Year 2."
             ),
-            "evidence_cited": f"Python Base scenario ({y1_cust:,} customers @ {currency} {monthly_price:,.0f}/mo); {internet_text}.",
+            "evidence_cited": f"Base scenario ({y1_cust:,} customers @ {currency} {monthly_price:,.0f}/mo); {internet_text}.",
             "actionable_fix": "Anchor an annual tier or volume-based upsell so net dollar retention exceeds 110% after onboarding.",
         },
         {

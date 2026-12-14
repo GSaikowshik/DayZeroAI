@@ -420,7 +420,7 @@ def _build_deterministic_fallback_analysis(
     lines = [
         f"## Market Evidence Summary ({geography})",
         "",
-        f"> **Notice:** Gemini narrative synthesis is temporarily unavailable (`{ai_error[:120]}`). Below is the deterministic report compiled from live collected sources and Python financial calculations.",
+        "> **Note:** AI narrative generation is temporarily busy; showing the verified report compiled directly from live collected market sources and deterministic revenue math.",
         "",
         "### [Observed Evidence] Macro & Sector Indicators",
     ]
@@ -433,7 +433,7 @@ def _build_deterministic_fallback_analysis(
         f"- **Hacker News Discussions:** {f'{hn_count:,} matching threads' if hn_ok else 'Feed unavailable'}",
         f"- **OpenAlex Publications:** {f'{oa_count:,} indexed works' if oa_ok else 'Feed unavailable'}",
         "",
-        "### [Calculated Metric] Deterministic Revenue Model",
+        "### [Calculated Metric] Estimated Revenue Scenarios",
         f"- **Sector & Buyer Model:** {classification.get('sector', 'b2b_saas_ai').replace('_', ' ')} ({classification.get('buyer_model', 'B2B / SMB')})",
         f"- **Reachable Target Accounts:** {sizing.get('reachable_market_size', 0):,}",
         f"- **Base Year 1 Revenue (1.5% conv.):** {currency} {y1_rev:,}",
