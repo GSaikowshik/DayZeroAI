@@ -27,6 +27,7 @@ from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 from supabase import create_client, Client
+from supabase.lib.client_options import SyncClientOptions
 from pipeline.analytics.packager import BoundedEvidencePackager
 from pipeline.analytics.critic_and_moat import (
     CriticVerdict,
@@ -67,16 +68,27 @@ _TOKEN_CACHE: Dict[str, tuple[float, str]] = {}
 _TOKEN_TTL_SECONDS = 60.0
 
 
-@asynccontextmanager
-async def _lifespan(_app: FastAPI):
-    """Pre-warm default IND macro baseline on startup without blocking boot."""
+async def _warm_startup_cache() -> None:
+    """Best-effort background warm-up AFTER uvicorn binds $PORT."""
     try:
-        await asyncio.to_thread(_SHARED_PACKAGER.analytics_engine.get_latest_market_context, "IND")
+        await asyncio.wait_for(
+            asyncio.to_thread(_SHARED_PACKAGER.analytics_engine.get_latest_market_context, "IND"),
+            timeout=5.0,
+        )
     except Exception:
         pass
-    yield
-    if _AUTH_HTTP_CLIENT is not None:
-        await _AUTH_HTTP_CLIENT.aclose()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Yield immediately so uvicorn binds $PORT without waiting on external I/O."""
+    warm_task = asyncio.create_task(_warm_startup_cache())
+    try:
+        yield
+    finally:
+        warm_task.cancel()
+        if _AUTH_HTTP_CLIENT is not None:
+            await _AUTH_HTTP_CLIENT.aclose()
 
 
 app = FastAPI(title="DayZero AI", version="2.0.0", lifespan=_lifespan)
@@ -117,10 +129,17 @@ SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", SUPABASE_KEY)
 supabase: Optional[Client] = None
 
 if SUPABASE_URL and SUPABASE_SERVICE_KEY:
-    supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
-    print(f"Supabase client initialized: {SUPABASE_URL} (service_role: {'SUPABASE_SERVICE_ROLE_KEY' in os.environ})")
+    try:
+        supabase = create_client(
+            SUPABASE_URL,
+            SUPABASE_SERVICE_KEY,
+            options=SyncClientOptions(postgrest_client_timeout=5.0, storage_client_timeout=5),
+        )
+        print(f"Supabase client initialized: {SUPABASE_URL} (service_role: {'SUPABASE_SERVICE_ROLE_KEY' in os.environ})", flush=True)
+    except Exception as sb_err:
+        print(f"WARNING: Supabase client init failed ({sb_err}). DB persistence disabled.", flush=True)
 else:
-    print("WARNING: SUPABASE_URL or SUPABASE_KEY not set. DB persistence disabled.")
+    print("WARNING: SUPABASE_URL or SUPABASE_KEY not set. DB persistence disabled.", flush=True)
 
 # Set up CORS middleware to allow requests from the frontend
 allowed_origins_env = os.environ.get("ALLOWED_ORIGINS", "")

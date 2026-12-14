@@ -14,9 +14,9 @@ from typing import Dict, List, Any, Optional
 import pandas as pd
 from dotenv import load_dotenv
 from supabase import create_client, Client
+from supabase.lib.client_options import SyncClientOptions
 
 logger = logging.getLogger("supabase_analytics")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 load_dotenv()
 
@@ -49,7 +49,11 @@ class SupabaseAnalyticsEngine:
 
         if self.supabase_url and self.supabase_key:
             try:
-                self.supabase = create_client(self.supabase_url, self.supabase_key)
+                self.supabase = create_client(
+                    self.supabase_url,
+                    self.supabase_key,
+                    options=SyncClientOptions(postgrest_client_timeout=5.0, storage_client_timeout=5),
+                )
             except Exception as e:
                 logger.warning(f"Could not initialize Supabase client: {e}")
 
